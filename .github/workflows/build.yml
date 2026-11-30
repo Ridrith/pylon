@@ -42,7 +42,12 @@ jobs:
             npm run build &&
             npx cap sync android &&
             cd android && chmod +x gradlew &&
-            ./gradlew assembleRelease --no-daemon --stacktrace
+            for attempt in 1 2 3; do
+              # Maven Central sometimes rate-limits CI runners (HTTP 429); downloads that succeeded are cached, so retry
+              ./gradlew assembleRelease --no-daemon --stacktrace && break
+              [ "$attempt" = 3 ] && exit 1
+              echo "::warning::Gradle attempt $attempt failed, retrying in 60s"; sleep 60
+            done
           } 2>&1 | tee build.log
 
       - name: Publish release
