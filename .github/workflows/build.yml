@@ -1,0 +1,76 @@
+name: Build Android app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build APK
+        shell: bash
+        env:
+          PYLON_BUILD: ${{ github.run_number }}
+          PYLON_KEYSTORE_PASSWORD: ${{ secrets.PYLON_KEYSTORE_PASSWORD }}
+        run: |
+          set -o pipefail
+          {
+            npm ci &&
+            npm run build &&
+            npx cap sync android &&
+            cd android && chmod +x gradlew &&
+            ./gradlew assembleRelease --no-daemon --stacktrace
+          } 2>&1 | tee build.log
+
+      - name: Publish release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_KEY: ${{ secrets.PYLON_KEYSTORE_PASSWORD != '' }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk pylon.apk
+          if [ "$HAS_KEY" = "true" ]; then
+            SIGN="Signed with the Pylon release key, so it installs over earlier versions and keeps your runs."
+          else
+            SIGN="WARNING: built without the PYLON_KEYSTORE_PASSWORD secret, so it is signed with a throwaway key. Installing it over an existing Pylon will fail; export a backup first, uninstall, then install."
+          fi
+          gh release create "build-${{ github.run_number }}" pylon.apk \
+            --title "Pylon 1.0.${{ github.run_number }}" --latest \
+            --notes "Built from ${GITHUB_SHA::7}. ${SIGN} Download pylon.apk on your phone and open it to install."
+
+      - name: Save failure log
+        if: failure()
+        shell: bash
+        run: |
+          tail -400 build.log > /tmp/ci-failure.log 2>/dev/null || echo "build.log missing (failed before the build step)" > /tmp/ci-failure.log
+          git config user.name "pylon-ci"
+          git config user.email "pylon-ci@users.noreply.github.com"
+          git checkout --orphan ci-logs
+          git rm -rf --cached . -q
+          cp /tmp/ci-failure.log ci-failure.log
+          git add ci-failure.log
+          git commit -q -m "CI failure log for run ${{ github.run_number }}"
+          git push -f origin ci-logs

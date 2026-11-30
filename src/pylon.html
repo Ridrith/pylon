@@ -1,0 +1,1472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0d10">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Pylon — Autocross Telemetry</title>
+<style>
+:root{
+  --bg:#0b0d10; --panel:#14181d; --panel2:#1b2027; --line:#262d36; --text:#e9edf2; --dim:#8b96a3;
+  --amber:#ffb000; --blue:#5ab0ff; --green:#2fd27a; --red:#ff4d4d; --purple:#b56cff;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums}
+body{display:flex;flex-direction:column;overscroll-behavior:none}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-weight:600;cursor:pointer}
+button:active{transform:scale(.98)}
+button.primary{background:var(--amber);color:#111;border-color:var(--amber)}
+button.danger{background:#3a1414;border-color:#6a2020;color:#ffb3b3}
+button.small{padding:8px 10px;font-size:13px;border-radius:8px}
+select,input[type=text],input[type=number]{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 10px;width:100%}
+#status{display:flex;gap:10px;align-items:center;padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top),var(--safe-area-inset-top,0px));
+  background:#07090b;border-bottom:1px solid var(--line);font-size:12px;color:var(--dim);white-space:nowrap;overflow-x:auto}
+#status b{color:var(--text);font-weight:600}
+#status .brand{font-weight:800;letter-spacing:.14em;color:var(--amber);margin-right:4px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#555;margin-right:5px;vertical-align:middle}
+.dot.on{background:var(--green)} .dot.warn{background:var(--amber)} .dot.off{background:var(--red)}
+main{flex:1;overflow:hidden;position:relative}
+.view{position:absolute;inset:0;overflow-y:auto;padding:12px;padding-bottom:24px;display:none}
+.view.active{display:block}
+#tabs{display:flex;border-top:1px solid var(--line);background:#07090b;padding-bottom:max(env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px))}
+.native-only{display:none}body.native .native-only{display:block}body.native .web-only{display:none}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;z-index:8;padding:12px;padding-bottom:max(12px,var(--safe-area-inset-bottom,0px))}
+#modal[hidden]{display:none}
+#modal .sheet{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;width:100%;max-width:520px;max-height:80vh;overflow-y:auto}
+#modal .sheet h3{margin:0 0 6px;font-size:16px}
+#modal .sheet button{display:block;width:100%;text-align:left;margin-top:8px}
+#modal .sheet button small{display:block;font-weight:400;color:var(--dim);font-size:12px;margin-top:2px}
+#tabs button{flex:1;border:0;border-radius:0;background:transparent;color:var(--dim);padding:14px 0;font-size:13px;letter-spacing:.08em}
+#tabs button.active{color:var(--amber);box-shadow:inset 0 2px 0 var(--amber)}
+.lbl{font-size:11px;letter-spacing:.12em;color:var(--dim);text-transform:uppercase}
+.banner{text-align:center;font-size:13px;letter-spacing:.14em;font-weight:700;padding:8px;border-radius:8px;background:var(--panel);color:var(--dim)}
+.banner.armed{background:#3a2c00;color:var(--amber)} .banner.running{background:#0f3320;color:var(--green)}
+.banner.fin{background:#24133a;color:var(--purple)}
+.timer{text-align:center;font-size:clamp(56px,19vw,120px);font-weight:800;line-height:1.05;margin:6px 0 4px;letter-spacing:-.02em}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.big{font-size:clamp(34px,11vw,64px);font-weight:800;line-height:1.1}
+.gain{color:var(--green)} .loss{color:var(--red)} .best{color:var(--purple)}
+canvas{display:block;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:12px;touch-action:none}
+#gg,#livemap{aspect-ratio:1/1}
+.gvals{display:flex;justify-content:space-around;margin-top:8px;font-size:13px;color:var(--dim)}
+.gvals b{color:var(--text);font-size:18px;margin-left:4px}
+.controls{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:10px;margin-top:12px}
+.obdstrip{margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;transition:background .1s}
+.obdstrip.shift{background:#5a0f0f;border-color:var(--red)}
+.shiftbar{height:10px;border-radius:5px;background:var(--panel2);overflow:hidden;margin-bottom:8px}
+.shiftbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--green) 0 60%,var(--amber) 60% 85%,var(--red) 85%);background-size:var(--sw,100%) 100%}
+.obdgrid{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;gap:8px}
+.obdgrid b{display:block;font-size:clamp(20px,6vw,30px);font-weight:800;line-height:1.15}
+.obdgrid .bar{height:5px;background:var(--panel2);border-radius:3px;margin-top:3px;overflow:hidden}
+.obdgrid .bar i{display:block;height:100%;width:0;background:var(--green)}
+.controls button{padding:18px 10px;font-size:17px}
+#btnArm.armed{background:#3a2c00;color:var(--amber);border-color:var(--amber)}
+#btnArm.running{background:var(--red);border-color:var(--red);color:#fff}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.card h3{margin:0 0 8px;font-size:13px;letter-spacing:.12em;color:var(--dim);text-transform:uppercase}
+.runrow{display:flex;align-items:center;gap:10px;padding:12px;border-radius:10px;background:var(--panel);border:1px solid var(--line);margin-bottom:8px;cursor:pointer}
+.runrow .n{color:var(--dim);width:30px;font-size:13px}
+.runrow .t{font-size:24px;font-weight:800;min-width:110px}
+.runrow .d{font-size:14px;min-width:56px}
+.runrow .m{flex:1;text-align:right;font-size:12px;color:var(--dim)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row > *{flex:1}
+.field{margin-bottom:12px}
+.field label{display:block;font-size:12px;color:var(--dim);margin-bottom:5px}
+.hint{font-size:12px;color:var(--dim);line-height:1.45}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stats div{background:var(--panel2);border-radius:8px;padding:8px}
+.stats b{display:block;font-size:18px}
+.charts canvas{height:130px;margin-top:8px}
+#amap{aspect-ratio:1/1}
+.readout{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;font-size:12px;color:var(--dim);margin-top:8px}
+.readout b{color:var(--text);font-size:15px;display:block}
+.legend{font-size:12px;color:var(--dim);margin-top:6px}
+.legend i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin:0 4px 0 10px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:6px 4px;text-align:right;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--dim);font-weight:600;font-size:11px;letter-spacing:.08em}
+td.sb{color:var(--purple);font-weight:700}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{flex:1;border:0;border-radius:0;padding:8px;font-size:13px;background:var(--panel2);color:var(--dim)}
+.seg button.on{background:var(--amber);color:#111}
+#toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:#222a33;border:1px solid var(--line);
+  padding:10px 14px;border-radius:10px;font-size:14px;max-width:90vw;opacity:0;pointer-events:none;transition:opacity .25s;z-index:9}
+#toast.show{opacity:1}
+.empty{color:var(--dim);text-align:center;padding:40px 10px;line-height:1.6}
+@media (orientation:landscape) and (min-width:700px){
+  #v-live.active{display:grid;grid-template-columns:1.1fr 1fr;gap:12px;align-content:start}
+  #v-live .left{grid-column:1} #v-live .right{grid-column:2}
+  .timer{font-size:clamp(60px,11vw,140px)}
+}
+</style>
+</head>
+<body>
+<header id="status">
+  <span class="brand">PYLON</span>
+  <span><span class="dot off" id="sDot"></span><b id="sDev">Not connected</b></span>
+  <span>GPS <b id="sFix">—</b></span>
+  <span><b id="sHz">0</b> Hz</span>
+  <span><span class="dot off" id="oDot"></span>OBD <b id="sObd">off</b></span>
+  <span>Batt <b id="sBat">—</b></span>
+  <span>Event <b id="sEvent">—</b></span>
+</header>
+
+<main>
+<!-- LIVE -->
+<section id="v-live" class="view active">
+  <div class="left">
+    <div class="banner" id="banner">NOT CONNECTED</div>
+    <div class="timer" id="timer">0.000</div>
+    <div class="grid2">
+      <div class="tile"><div class="lbl">Delta vs best</div><div class="big" id="delta">—</div></div>
+      <div class="tile"><div class="lbl">Speed <span id="spdUnit">mph</span></div><div class="big" id="speed">0</div></div>
+    </div>
+    <div class="obdstrip" id="obdLive" hidden>
+      <div class="shiftbar"><i id="oShift"></i></div>
+      <div class="obdgrid">
+        <div><span class="lbl">RPM</span><b id="oRpm">—</b></div>
+        <div><span class="lbl">Throttle</span><b id="oThr">—</b><div class="bar"><i id="oThrBar"></i></div></div>
+        <div><span class="lbl">Coolant</span><b id="oClt">—</b></div>
+        <div><span class="lbl" id="oXl">Intake</span><b id="oX">—</b></div>
+      </div>
+    </div>
+    <div class="controls">
+      <button id="btnConnect">Connect RaceBox</button>
+      <button id="btnObd">Connect OBD</button>
+      <button id="btnArm" class="primary">ARM</button>
+    </div>
+  </div>
+  <div class="right">
+    <div class="grid2">
+      <canvas id="gg"></canvas>
+      <canvas id="livemap"></canvas>
+    </div>
+    <div class="gvals"><span>LAT<b id="latg">0.00</b></span><span>LONG<b id="longg">0.00</b></span><span>PEAK<b id="peakg">0.00</b></span></div>
+  </div>
+</section>
+
+<!-- RUNS -->
+<section id="v-runs" class="view">
+  <div class="card">
+    <div class="row"><select id="runsEvent"></select></div>
+  </div>
+  <div id="runList"></div>
+  <div class="card">
+    <h3>Backup</h3>
+    <div class="row">
+      <button class="small" id="btnBackup">Export all (JSON)</button>
+      <button class="small" id="btnRestore">Import backup</button>
+    </div>
+    <input type="file" id="fileRestore" accept=".json,application/json" hidden>
+  </div>
+</section>
+
+<!-- ANALYZE -->
+<section id="v-analyze" class="view">
+  <div id="anEmpty" class="empty">No runs yet.<br>Record a run (or try Demo mode in Setup) and it will show up here.</div>
+  <div id="anBody" hidden>
+    <div class="card">
+      <div class="row">
+        <div><div class="lbl">Run</div><select id="anA"></select></div>
+        <div><div class="lbl">Compare to</div><select id="anB"></select></div>
+      </div>
+      <div class="stats" id="anStats" style="margin-top:10px"></div>
+    </div>
+    <div class="card">
+      <div class="row" style="margin-bottom:8px">
+        <h3 style="margin:0;flex:0 0 auto">Track</h3>
+        <div class="seg" id="mapMode"><button data-m="speed" class="on">Speed</button><button data-m="gain">Gain / loss</button></div>
+      </div>
+      <canvas id="amap"></canvas>
+      <div class="legend" id="mapLegend"></div>
+      <input type="range" id="scrub" min="0" max="1000" value="0" style="width:100%;margin-top:10px">
+      <div class="readout" id="readout"></div>
+    </div>
+    <div class="card charts">
+      <h3>Channels <span style="text-transform:none;letter-spacing:0">(vs distance)</span></h3>
+      <div class="legend"><i style="background:var(--amber)"></i>Run<i style="background:var(--blue)"></i>Compare</div>
+      <canvas id="cSpeed"></canvas>
+      <canvas id="cDelta"></canvas>
+      <canvas id="cLat"></canvas>
+      <canvas id="cLong"></canvas>
+      <canvas id="cRpm" hidden></canvas>
+      <canvas id="cThr" hidden></canvas>
+    </div>
+    <div class="card">
+      <h3>Sectors — <span id="secEvent"></span></h3>
+      <div id="secTable"></div>
+      <div class="hint" style="margin-top:6px">Sectors split the event's best run into equal distances. Purple = best sector of the day. The last row adds the best sectors together.</div>
+    </div>
+    <div class="card">
+      <h3>Timing lines</h3>
+      <div class="hint" style="margin-bottom:8px">Move the scrubber to the start or finish cones, then set the line there. Every run in this event gets re-timed from its recorded data.</div>
+      <div class="row">
+        <button class="small" id="btnSetStart">Set START here</button>
+        <button class="small" id="btnSetFinish">Set FINISH here</button>
+        <button class="small" id="btnClearLines">Clear lines</button>
+      </div>
+      <div class="hint" id="lineInfo" style="margin-top:8px"></div>
+    </div>
+    <div class="card">
+      <h3>This run</h3>
+      <div class="field"><label>Name / notes</label><input type="text" id="anName" placeholder="e.g. tire pressures 32/30, later turn-in at the sweeper"></div>
+      <div class="row">
+        <button class="small" id="btnCsv">Export CSV</button>
+        <button class="small" id="btnGpx">Export GPX</button>
+        <button class="small danger" id="btnDel">Delete run</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SETUP -->
+<section id="v-setup" class="view">
+  <div class="card">
+    <h3>Session</h3>
+    <div class="field"><label>Event name (runs and timing lines are grouped by event)</label>
+      <input type="text" id="setEvent" list="eventList"><datalist id="eventList"></datalist></div>
+    <div class="field"><label>Timing mode</label>
+      <select data-k="mode"><option value="auto">Autocross / hill climb (separate start and finish)</option><option value="lap">Lap (one start/finish line, laps saved as runs)</option></select></div>
+    <div class="field"><label>After a run finishes</label>
+      <select data-k="rearm"><option value="0">Go idle (tap ARM before the next run)</option><option value="1">Re-arm automatically</option></select></div>
+  </div>
+  <div class="card">
+    <h3>Start &amp; finish triggers</h3>
+    <div class="hint" style="margin-bottom:10px">With timing lines set (Analyze tab), runs start and finish when you cross them. Without lines, a run starts at launch and ends when you come to a stop, and the time is marked approximate (~).</div>
+    <div class="row">
+      <div class="field"><label>Launch speed (start)</label><input type="number" data-k="startSpd" step="0.5" min="1"></div>
+      <div class="field"><label>Stop speed (finish)</label><input type="number" data-k="stopSpd" step="0.5" min="1"></div>
+    </div>
+    <div class="row">
+      <div class="field"><label>Line width (m)</label><input type="number" data-k="lineW" step="1" min="4"></div>
+      <div class="field"><label>Sectors</label><input type="number" data-k="sectors" step="1" min="2" max="10"></div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Display</h3>
+    <div class="row">
+      <div class="field"><label>Units</label><select data-k="units"><option value="mph">mph / feet</option><option value="kmh">km/h / metres</option></select></div>
+      <div class="field"><label>Spoken result</label><select data-k="voice"><option value="1">On</option><option value="0">Off</option></select></div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>RaceBox mounting</h3>
+    <div class="hint" style="margin-bottom:10px">Mount the RaceBox flat with its arrow pointing forward. Then check on the Live screen: brake gently and the dot on the G circle should drop; turn right and the dot should move right (it shows the car's acceleration, the opposite of the push you feel). If either is backwards, change the axes below.</div>
+    <div class="row">
+      <div class="field"><label>Forward axis</label><select data-k="longAxis"><option>+x</option><option>-x</option><option>+y</option><option>-y</option></select></div>
+      <div class="field"><label>Rightward axis</label><select data-k="latAxis"><option>+y</option><option>-y</option><option>+x</option><option>-x</option></select></div>
+    </div>
+    <button class="small" id="btnZero">Zero G (car stopped, on level ground)</button>
+    <div class="hint" id="zeroInfo" style="margin-top:6px"></div>
+  </div>
+  <div class="card">
+    <h3>OBD-II adapter</h3>
+    <div class="hint native-only" style="margin-bottom:10px">Pylon reads engine data from ELM327-type adapters over <b style="color:var(--text)">Bluetooth LE</b> (OBDLink CX, Vgate iCar Pro BLE / 2S, Veepeak OBDCheck BLE, vLinker BLE) or <b style="color:var(--text)">classic Bluetooth</b> (OBDLink MX+ / LX, Veepeak, most ELM327 clones). For a classic adapter, pair it once in Android's Bluetooth settings first (the PIN is usually 1234 or 0000). Plug it in, turn the ignition on, then connect. Pylon remembers the adapter and reconnects to it automatically.</div>
+    <div class="hint web-only" style="margin-bottom:10px">Pylon reads engine data from a <b style="color:var(--text)">Bluetooth LE</b> ELM327-type adapter (for example OBDLink CX, Vgate iCar Pro BLE / 2S, Veepeak OBDCheck BLE, vLinker MC+/FD+ BLE). Adapters that only use classic Bluetooth, such as the OBDLink MX+ and most cheap ELM327 clones, can't be reached from a browser. Plug the adapter in, turn the ignition on, then connect. In the picker, choose the adapter's name (often "OBDII", "OBDLink CX", "IOS-Vlink", "VEEPEAK" or "vLinker").</div>
+    <div class="row" style="margin-bottom:10px">
+      <button class="small" id="btnObd2">Connect OBD adapter</button>
+      <div class="field" style="margin:0"><label>Shift light (RPM)</label><input type="number" data-k="shiftRpm" step="100" min="1000"></div>
+    </div>
+    <div class="hint" id="obdInfo">Not connected.</div>
+  </div>
+  <div class="card">
+    <h3>Demo mode</h3>
+    <div class="hint" style="margin-bottom:10px">Plays a simulated RaceBox and OBD adapter driving an autocross course, so you can try everything without the hardware. It switches the event to "Demo Event" and arms itself before each run.</div>
+    <button class="small" id="btnDemo">Start demo</button>
+  </div>
+  <div class="card">
+    <h3>Data</h3>
+    <div class="row"><button class="small danger" id="btnWipe">Delete ALL runs</button><button class="small native-only" id="btnForget">Forget saved devices</button></div>
+  </div>
+  <div class="card hint native-only">
+    <b style="color:var(--text)">Connecting:</b> turn on Bluetooth and allow Pylon's Bluetooth and location permissions when asked. Tap <i>Connect RaceBox</i> once and pick your RaceBox; after that Pylon remembers it and reconnects automatically when you open the app. The screen stays on while connected; keep Pylon open on screen during runs. <span id="appVer"></span>
+  </div>
+  <div class="card hint web-only">
+    <b style="color:var(--text)">Connecting:</b> use Chrome on Android with Bluetooth and Location turned on. Tap <i>Connect RaceBox</i> and pick the device starting with "RaceBox". The screen is kept awake while connected. If the link drops, Pylon keeps trying to reconnect. On iPhone, Safari can't use Bluetooth; open this page in the Bluefy browser instead.
+  </div>
+</section>
+</main>
+
+<nav id="tabs">
+  <button data-v="live" class="active">LIVE</button>
+  <button data-v="runs">RUNS</button>
+  <button data-v="analyze">ANALYZE</button>
+  <button data-v="setup">SETUP</button>
+</nav>
+<div id="toast"></div>
+<div id="modal" hidden><div class="sheet" id="modalSheet"></div></div>
+
+<script>
+'use strict';
+/* =====================================================================
+   Pylon — autocross telemetry for the RaceBox Mini / Mini S
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+const NATIVE = !!(window.NB && NB.native);
+if(NATIVE) document.body.classList.add('native');
+function modal(html){ $('modalSheet').innerHTML = html; $('modal').hidden = false; }
+function closeModal(){ $('modal').hidden = true; $('modalSheet').innerHTML = ''; }
+$('modal').addEventListener('click', e => { if(e.target.id === 'modal') { closeModal(); if(window._modalCancel) window._modalCancel(); } });
+const NUS     = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+const NUS_TX  = '6e400003-b5a3-f393-e0a9-e50e24dcca9e'; // device -> phone (notify)
+const G = 9.80665, EARTH = 6371000, DEG = Math.PI / 180;
+
+/* ---------------- settings & courses ---------------- */
+const DEF = { event:'Practice', mode:'auto', rearm:'0', units:'mph', voice:'1', startSpd:3, stopSpd:5, lineW:15,
+  sectors:4, shiftRpm:6500, longAxis:'+x', latAxis:'+y', zeroLong:0, zeroLat:0, preRoll:5, postRoll:3, minRun:4 };
+function load(k, d){ try{ const v = localStorage.getItem(k); return v ? Object.assign(structuredClone(d), JSON.parse(v)) : structuredClone(d); }catch(e){ return structuredClone(d); } }
+function store(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+const S = load('pylon.settings', DEF);
+let COURSES = load('pylon.courses', {});
+const saveS = () => store('pylon.settings', S);
+const saveC = () => store('pylon.courses', COURSES);
+const course = ev => COURSES[ev || S.event] || {};
+const spdK = () => S.units === 'mph' ? 2.2369363 : 3.6;            // m/s -> display
+const spdThr = v => v / spdK();                                    // display -> m/s
+const distK = () => S.units === 'mph' ? 3.28084 : 1;
+const distU = () => S.units === 'mph' ? 'ft' : 'm';
+
+/* ---------------- storage (IndexedDB with memory fallback) ---------------- */
+const DB = {
+  db:null, mem:new Map(),
+  open(){ return new Promise(res => {
+    try{
+      const r = indexedDB.open('pylon', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('runs', { keyPath:'id' });
+      r.onsuccess = () => { this.db = r.result; res(); };
+      r.onerror = () => res();
+    }catch(e){ res(); }
+  }); },
+  tx(mode){ return this.db.transaction('runs', mode).objectStore('runs'); },
+  all(){ if(!this.db) return Promise.resolve([...this.mem.values()]);
+    return new Promise(res => { const q = this.tx('readonly').getAll(); q.onsuccess = () => res(q.result); q.onerror = () => res([]); }); },
+  put(r){ const o = persistable(r); if(!this.db){ this.mem.set(o.id, o); return Promise.resolve(); }
+    return new Promise(res => { const q = this.tx('readwrite').put(o); q.onsuccess = q.onerror = () => res(); }); },
+  del(id){ if(!this.db){ this.mem.delete(id); return Promise.resolve(); }
+    return new Promise(res => { const q = this.tx('readwrite').delete(id); q.onsuccess = q.onerror = () => res(); }); },
+};
+const PERSIST = ['id','created','event','mode','name','utc0','startT','finishT','origStartT','origFinishT','origApprox','approx','trig','ch'];
+function persistable(r){ const o = {}; for(const k of PERSIST) o[k] = r[k]; return o; }
+let RUNS = [];
+
+/* ---------------- UI helpers ---------------- */
+let toastT;
+function toast(msg, ms = 2600){ const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms); }
+function fmtT(s){ if(s == null || !isFinite(s)) return '—'; if(s < 60) return s.toFixed(3); const m = Math.floor(s / 60); return m + ':' + (s - m * 60).toFixed(3).padStart(6, '0'); }
+function fmtD(d, p = 2){ if(d == null || !isFinite(d)) return '—'; return (d >= 0 ? '+' : '−') + Math.abs(d).toFixed(p); }
+async function download(name, text, type){
+  if(NATIVE){
+    try{
+      const r = await NB.Filesystem.writeFile({ path:name, data:text, directory:NB.Directory.Cache, encoding:NB.Encoding.UTF8 });
+      await NB.Share.share({ title:name, files:[r.uri], dialogTitle:'Save or send ' + name });
+    }catch(e){ if(!/cancel/i.test(String(e && e.message))) toast('Export failed: ' + (e && e.message)); }
+    return;
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+function speak(text){ if(S.voice !== '1') return;
+  if(NATIVE){ NB.TextToSpeech.stop().catch(() => {}).finally(() => NB.TextToSpeech.speak({ text, lang:'en-US', rate:1.05 }).catch(() => {})); return; }
+  if(!window.speechSynthesis) return; try{ speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; speechSynthesis.speak(u); }catch(e){} }
+
+/* =====================================================================
+   RaceBox binary protocol
+   Frame: B5 62 | class | id | len(u16 LE) | payload | ckA ckB
+   Data message: class 0xFF id 0x01, 80-byte payload, ~25 Hz
+   ===================================================================== */
+const Parser = {
+  buf:new Uint8Array(0), bad:0,
+  feed(bytes){
+    const nb = new Uint8Array(this.buf.length + bytes.length); nb.set(this.buf); nb.set(bytes, this.buf.length); this.buf = nb;
+    let i = 0; const b = this.buf;
+    while(i + 8 <= b.length){
+      if(b[i] !== 0xB5 || b[i + 1] !== 0x62){ i++; continue; }
+      const len = b[i + 4] | (b[i + 5] << 8);
+      if(len > 1024){ i++; continue; }
+      if(i + 8 + len > b.length) break;
+      let ca = 0, cb = 0;
+      for(let k = i + 2; k < i + 6 + len; k++){ ca = (ca + b[k]) & 255; cb = (cb + ca) & 255; }
+      if(ca === b[i + 6 + len] && cb === b[i + 7 + len]){
+        this.dispatch(b[i + 2], b[i + 3], new DataView(b.buffer, b.byteOffset + i + 6, len));
+        i += 8 + len;
+      } else { this.bad++; i++; }
+    }
+    this.buf = this.buf.slice(i);
+    if(this.buf.length > 4096) this.buf = new Uint8Array(0);
+  },
+  dispatch(cls, id, dv){ if(cls === 0xFF && id === 0x01 && dv.byteLength >= 80) onPacket(decodeData(dv)); }
+};
+function decodeData(dv){
+  const L = true;
+  const year = dv.getUint16(4, L), mon = dv.getUint8(6), day = dv.getUint8(7), hr = dv.getUint8(8), mi = dv.getUint8(9), se = dv.getUint8(10);
+  const nano = dv.getInt32(16, L);
+  const fix = dv.getUint8(20), fixFlags = dv.getUint8(21);
+  const batt = dv.getUint8(67);
+  return {
+    itow: dv.getUint32(0, L),
+    utc: year > 2000 ? Date.UTC(year, mon - 1, day, hr, mi, se) + nano / 1e6 : null,
+    fix, fixOk: fix >= 2 && (fixFlags & 1) === 1,
+    sats: dv.getUint8(23),
+    lon: dv.getInt32(24, L) / 1e7, lat: dv.getInt32(28, L) / 1e7,
+    alt: dv.getInt32(36, L) / 1000,
+    hacc: dv.getUint32(40, L) / 1000,
+    spd: dv.getInt32(48, L) / 1000,              // m/s
+    hdg: dv.getInt32(52, L) / 1e5,               // deg
+    batt: batt & 0x7F, charging: (batt & 0x80) !== 0,
+    gx: dv.getInt16(68, L) / 1000, gy: dv.getInt16(70, L) / 1000, gz: dv.getInt16(72, L) / 1000, // g
+    rz: dv.getInt16(78, L) / 100                 // deg/s
+  };
+}
+
+/* ---------------- packet -> sample ---------------- */
+const LIVE = { last:null, prevItow:null, weekOff:0, t:0, hzCount:0, hz:0, hzT:0, latF:0, longF:0, peak:0, src:null, devName:'' };
+function mapG(gx, gy){
+  const pick = a => ({ '+x':gx, '-x':-gx, '+y':gy, '-y':-gy })[a];
+  return [pick(S.longAxis), pick(S.latAxis)];
+}
+function onPacket(p){
+  // monotonic time from GNSS time-of-week (ms), robust to week rollover and stalls
+  if(LIVE.prevItow == null) LIVE.t = p.itow / 1000;
+  else {
+    let dt = (p.itow - LIVE.prevItow) / 1000;
+    if(dt < -302400) dt += 604800;
+    if(dt <= 0 || dt > 2) dt = 0.04;
+    LIVE.t += dt;
+  }
+  LIVE.prevItow = p.itow;
+  const [lg0, tg0] = mapG(p.gx, p.gy);
+  const s = { t:LIVE.t, utc:p.utc, lat:p.lat, lon:p.lon, spd:Math.max(0, p.spd), hdg:p.hdg,
+    lg:lg0 - S.zeroLong, tg:tg0 - S.zeroLat, vg:p.gz, alt:p.alt, sats:p.sats, hacc:p.hacc, fixOk:p.fixOk, fix:p.fix,
+    rawLong:lg0, rawLat:tg0, obd:OBD.snapshot() };
+  LIVE.last = s; LIVE.batt = p.batt; LIVE.charging = p.charging; LIVE.hzCount++;
+  LIVE.latF += (s.tg - LIVE.latF) * 0.3; LIVE.longF += (s.lg - LIVE.longF) * 0.3;
+  const comb = Math.hypot(LIVE.latF, LIVE.longF); if(comb > LIVE.peak && s.spd > 2) LIVE.peak = comb;
+  if(Zero.active) Zero.add(s);
+  Timing.onSample(s);
+  dirty = true;
+}
+
+/* =====================================================================
+   Geometry
+   ===================================================================== */
+function lineFrame(L){
+  if(!L._f){ const mx = EARTH * DEG * Math.cos(L.lat * DEG), my = EARTH * DEG;
+    Object.defineProperty(L, '_f', { value:{ mx, my, ux:Math.sin(L.hdg * DEG), uy:Math.cos(L.hdg * DEG) }, enumerable:false }); }
+  return L._f;
+}
+// fraction along p->s where the line is crossed in its heading direction, else null
+function crossFrac(L, p, s){
+  const k = lineFrame(L);
+  const ax = (p.lon - L.lon) * k.mx, ay = (p.lat - L.lat) * k.my;
+  const bx = (s.lon - L.lon) * k.mx, by = (s.lat - L.lat) * k.my;
+  if(Math.hypot(bx - ax, by - ay) > 60) return null;            // ignore jumps
+  const pa = ax * k.ux + ay * k.uy, sa = bx * k.ux + by * k.uy;  // signed distance along heading
+  if(!(pa < 0 && sa >= 0)) return null;
+  const f = -pa / (sa - pa);
+  const cx = ax + f * (bx - ax), cy = ay + f * (by - ay);
+  const side = -cx * k.uy + cy * k.ux;
+  return Math.abs(side) <= (L.w || S.lineW) / 2 ? f : null;
+}
+function makeTrack(run, origin){
+  const ch = run.ch, n = ch.t.length, o = origin || { lat:ch.lat[0], lon:ch.lon[0] };
+  const mx = EARTH * DEG * Math.cos(o.lat * DEG), my = EARTH * DEG;
+  const x = new Float64Array(n), y = new Float64Array(n), t = new Float64Array(n);
+  for(let i = 0; i < n; i++){ x[i] = (ch.lon[i] - o.lon) * mx; y[i] = (ch.lat[i] - o.lat) * my; t[i] = ch.t[i] - run.startT; }
+  return { o, mx, my, x, y, t, d:run.d, n };
+}
+function toLocal(tr, lat, lon){ return [(lon - tr.o.lon) * tr.mx, (lat - tr.o.lat) * tr.my]; }
+// nearest-point projector along a track, stateful hint so it follows the course in order
+function makeProjector(tr, startIdx){
+  let hint = startIdx ?? null;
+  function scan(px, py, lo, hi){
+    let best = null;
+    for(let i = lo; i < hi; i++){
+      const x1 = tr.x[i], y1 = tr.y[i], dx = tr.x[i + 1] - x1, dy = tr.y[i + 1] - y1;
+      const l2 = dx * dx + dy * dy;
+      let u = l2 > 1e-9 ? ((px - x1) * dx + (py - y1) * dy) / l2 : 0; u = u < 0 ? 0 : u > 1 ? 1 : u;
+      const ex = x1 + u * dx - px, ey = y1 + u * dy - py, d2 = ex * ex + ey * ey;
+      if(!best || d2 < best.d2) best = { i, u, d2 };
+    }
+    return best;
+  }
+  return {
+    project(px, py){
+      if(tr.n < 2) return null;
+      let b;
+      if(hint == null) b = scan(px, py, 0, tr.n - 1);
+      else {
+        b = scan(px, py, Math.max(0, hint - 8), Math.min(tr.n - 1, hint + 75));
+        if(b && b.d2 > 900){ const g = scan(px, py, 0, tr.n - 1); if(g && g.d2 < b.d2 * 0.25) b = g; }
+      }
+      if(!b) return null;
+      hint = b.i;
+      const i = b.i, u = b.u;
+      return { i, u, d2:b.d2, d:tr.d[i] + u * (tr.d[i + 1] - tr.d[i]), t:tr.t[i] + u * (tr.t[i + 1] - tr.t[i]) };
+    }
+  };
+}
+function idxAt(run, t){ const a = run.ch.t; let lo = 0, hi = a.length - 1; if(t <= a[0]) return 0; if(t >= a[hi]) return hi;
+  while(hi - lo > 1){ const m = (lo + hi) >> 1; if(a[m] <= t) lo = m; else hi = m; } return lo; }
+function interpAt(run, arr, t){ const i = idxAt(run, t), a = run.ch.t; if(i >= a.length - 1) return arr[i];
+  const f = (t - a[i]) / ((a[i + 1] - a[i]) || 1); return arr[i] + Math.max(0, Math.min(1, f)) * (arr[i + 1] - arr[i]); }
+
+/* ---------------- derived channels & stats ---------------- */
+function derive(run){
+  const ch = run.ch, n = ch.t.length, d = new Float64Array(n);
+  for(let i = 1; i < n; i++) d[i] = d[i - 1] + (ch.spd[i] + ch.spd[i - 1]) / 2 * (ch.t[i] - ch.t[i - 1]);
+  run.d = d;
+  const d0 = interpAt(run, d, run.startT);
+  for(let i = 0; i < n; i++) d[i] -= d0;
+  run.time = run.finishT != null ? run.finishT - run.startT : null;
+  const i0 = idxAt(run, run.startT), i1 = run.finishT != null ? idxAt(run, run.finishT) : n - 1;
+  run.i0 = i0; run.i1 = i1; run.L = run.finishT != null ? interpAt(run, d, run.finishT) : d[n - 1];
+  let vmax = 0, latMax = 0, brk = 0, acc = 0;
+  const sm = smooth(ch.tg, 5), sl = smooth(ch.lg, 5);
+  for(let i = i0; i <= i1; i++){ vmax = Math.max(vmax, ch.spd[i]); latMax = Math.max(latMax, Math.abs(sm[i])); brk = Math.min(brk, sl[i]); acc = Math.max(acc, sl[i]); }
+  const to = v => { for(let i = i0; i < n; i++) if(ch.spd[i] >= v) return ch.t[i] - run.startT; return null; };
+  const k = spdK();
+  let rpmMax = null; if(ch.rpm) for(let i = i0; i <= i1; i++) if(ch.rpm[i] != null) rpmMax = Math.max(rpmMax || 0, ch.rpm[i]);
+  run.stats = { vmax, latMax, brk:-brk, acc, t30:to(30 / k), t60:to(60 / k), rpmMax };
+  run.n = n;
+  return run;
+}
+function smoothNaN(a, w){ const n = a.length, o = new Float64Array(n).fill(NaN), h = w >> 1;
+  for(let i = 0; i < n; i++){ if(!isFinite(a[i])) continue; let s = 0, c = 0; for(let j = Math.max(0, i - h); j <= Math.min(n - 1, i + h); j++) if(isFinite(a[j])){ s += a[j]; c++; } o[i] = s / c; } return o; }
+function smooth(a, w){ const n = a.length, o = new Float64Array(n), h = w >> 1;
+  for(let i = 0; i < n; i++){ let s = 0, c = 0; for(let j = Math.max(0, i - h); j <= Math.min(n - 1, i + h); j++){ s += a[j]; c++; } o[i] = s / c; } return o; }
+const eventRuns = ev => RUNS.filter(r => r.event === ev);
+function bestOf(ev, exceptId){ let b = null; for(const r of eventRuns(ev)) if(r.time != null && !r.approx && r.id !== exceptId && (!b || r.time < b.time)) b = r;
+  if(!b) for(const r of eventRuns(ev)) if(r.time != null && r.id !== exceptId && (!b || r.time < b.time)) b = r; return b; }
+
+/* =====================================================================
+   Timing state machine
+   ===================================================================== */
+const Timing = {
+  state:'idle', run:null, closing:[], pre:[], prev:null, stopSince:null, ref:null, refTr:null, proj:null,
+  liveDelta:null, lastResult:null,
+  arm(){ if(this.state === 'running') return this.stop(); this.state = this.state === 'armed' ? 'idle' : 'armed'; this.lastResult = null; dirty = true; },
+  stop(){ if(this.state === 'running'){ const s = this.prev; this.finish(s ? s.t : 0, true, true); } this.state = 'idle'; dirty = true; },
+  onSample(s){
+    this.pre.push(s); while(this.pre.length && s.t - this.pre[0].t > S.preRoll) this.pre.shift();
+    for(const c of this.closing.slice()){ c.samples.push(s); if(s.t >= c.closeAt){ this.closing.splice(this.closing.indexOf(c), 1); finalizeRun(c); } }
+    const p = this.prev; this.prev = s;
+    if(!p || !s.fixOk || !p.fixOk) return;
+    const cs = course();
+    if(this.state === 'armed'){
+      let st = null, how = null;
+      if(cs.start){ const f = crossFrac(cs.start, p, s); if(f != null){ st = p.t + f * (s.t - p.t); how = 'line'; } }
+      else { const thr = spdThr(S.startSpd); if(p.spd < thr && s.spd >= thr){ st = p.t + (thr - p.spd) / (s.spd - p.spd) * (s.t - p.t); how = 'launch'; } }
+      if(st != null) this.begin(st, how);
+    } else if(this.state === 'running'){
+      const r = this.run; r.samples.push(s);
+      const el = s.t - r.startT;
+      if(this.proj){
+        const [x, y] = toLocal(this.refTr, s.lat, s.lon), pr = this.proj.project(x, y);
+        this.liveDelta = pr && pr.d2 < 900 && pr.t >= 0 ? el - pr.t : null;
+      }
+      if(el > S.minRun){
+        let ft = null, approx = false;
+        const L = S.mode === 'lap' ? cs.start : cs.finish;
+        if(L){ const f = crossFrac(L, p, s); if(f != null) ft = p.t + f * (s.t - p.t); }
+        else {
+          const thr = spdThr(S.stopSpd);
+          if(s.spd < thr){ if(this.stopSince == null) this.stopSince = p.spd >= thr ? p.t + (p.spd - thr) / ((p.spd - s.spd) || 1) * (s.t - p.t) : s.t;
+            else if(s.t - this.stopSince > 1.5){ ft = this.stopSince; approx = true; } }
+          else this.stopSince = null;
+        }
+        if(ft != null) this.finish(ft, approx, approx);
+        else if(el > 900) this.finish(s.t, true, true);
+      }
+    }
+  },
+  begin(st, how){
+    const r = { id:'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), created:Date.now(), event:S.event, mode:S.mode,
+      samples:this.pre.slice(), startT:st, trig:how };
+    this.run = r; this.state = 'running'; this.stopSince = null; this.liveDelta = null; this.lastResult = null;
+    this.ref = bestOf(S.event);
+    if(this.ref){ this.refTr = makeTrack(this.ref); this.proj = makeProjector(this.refTr, this.ref.i0); } else { this.refTr = this.proj = null; }
+    dirty = true;
+  },
+  finish(ft, approx, immediate){
+    const r = this.run; if(!r) return;
+    r.finishT = ft; r.approx = approx; r.closeAt = immediate ? (this.prev ? this.prev.t : ft) : ft + S.postRoll;
+    this.run = null; this.closing.push(r);
+    const best = bestOf(S.event);
+    const time = ft - r.startT;
+    this.lastResult = { time, delta:best ? time - best.time : null, approx, isBest:!best || time < best.time };
+    const lr = this.lastResult;
+    speak((approx ? 'about ' : '') + time.toFixed(2) + (lr.isBest && best ? ', new best' : lr.delta != null ? (lr.delta >= 0 ? ', plus ' : ', minus ') + Math.abs(lr.delta).toFixed(2) : ''));
+    if(S.mode === 'lap' && !approx && course().start){ this.begin(ft, 'line'); }
+    else this.state = S.rearm === '1' ? 'armed' : 'idle';
+    if(immediate && this.prev) this.onCloseNow();
+    dirty = true;
+  },
+  onCloseNow(){ for(const c of this.closing.slice()) if(this.prev.t >= c.closeAt){ this.closing.splice(this.closing.indexOf(c), 1); finalizeRun(c); } }
+};
+
+function finalizeRun(r){
+  const sm = r.samples; if(sm.length < 5) return;
+  const t0 = sm[0].t;
+  const ch = { t:[], lat:[], lon:[], spd:[], hdg:[], lg:[], tg:[], vg:[], alt:[], sats:[], hacc:[] };
+  for(const s of sm){ ch.t.push(+(s.t - t0).toFixed(3)); ch.lat.push(s.lat); ch.lon.push(s.lon); ch.spd.push(+s.spd.toFixed(3)); ch.hdg.push(+s.hdg.toFixed(2));
+    ch.lg.push(+s.lg.toFixed(3)); ch.tg.push(+s.tg.toFixed(3)); ch.vg.push(+s.vg.toFixed(3)); ch.alt.push(+s.alt.toFixed(2)); ch.sats.push(s.sats); ch.hacc.push(+s.hacc.toFixed(2)); }
+  for(const k of OBD_KEYS) if(sm.some(s => s.obd && s.obd[k] != null)) ch[k] = sm.map(s => s.obd && s.obd[k] != null ? +s.obd[k].toFixed(1) : null);
+  const run = { id:r.id, created:r.created, event:r.event, mode:r.mode, name:'', utc0:sm[0].utc,
+    startT:r.startT - t0, finishT:r.finishT != null ? r.finishT - t0 : null, approx:!!r.approx, trig:r.trig, ch };
+  run.origStartT = run.startT; run.origFinishT = run.finishT; run.origApprox = run.approx;
+  derive(run);
+  RUNS.push(run); DB.put(run);
+  renderRuns(); if(curView === 'analyze') renderAnalyze();
+}
+
+/* ---------------- re-timing from stored data ---------------- */
+function retimeRun(run){
+  const cs = course(run.event), ch = run.ch, n = ch.t.length, pt = i => ({ lat:ch.lat[i], lon:ch.lon[i] });
+  let st = null, ft = null;
+  if(cs.start) for(let i = 1; i < n; i++){ const f = crossFrac(cs.start, pt(i - 1), pt(i)); if(f != null){ st = ch.t[i - 1] + f * (ch.t[i] - ch.t[i - 1]); break; } }
+  if(st == null) st = run.origStartT;
+  const L = run.mode === 'lap' ? cs.start : cs.finish;
+  if(L) for(let i = idxAt(run, st + S.minRun) + 1; i < n; i++){ const f = crossFrac(L, pt(i - 1), pt(i)); if(f != null){ ft = ch.t[i - 1] + f * (ch.t[i] - ch.t[i - 1]); break; } }
+  run.startT = st;
+  if(ft != null){ run.finishT = ft; run.approx = false; } else { run.finishT = run.origFinishT; run.approx = run.origApprox; }
+  derive(run); DB.put(run);
+}
+function retimeEvent(ev){ for(const r of eventRuns(ev)) retimeRun(r); SecCache.key = null; }
+
+/* =====================================================================
+   Bluetooth
+   ===================================================================== */
+const BLE = {
+  dev:null, chr:null, wanted:false, retry:0,
+  nid:null, connected:false,
+  async connect(){
+    if(NATIVE){ if(this.wanted){ this.disconnect(); return; } return this.connectNative(false); }
+    if(this.dev && this.dev.gatt.connected){ this.disconnect(); return; }
+    if(!navigator.bluetooth){
+      toast(/iPhone|iPad/.test(navigator.userAgent) ? 'Safari can\'t use Bluetooth. Open this page in the Bluefy browser.' : 'This browser has no Web Bluetooth. Use Chrome on Android.', 5000); return;
+    }
+    try{
+      this.dev = await navigator.bluetooth.requestDevice({ filters:[{ namePrefix:'RaceBox' }], optionalServices:[NUS] });
+    }catch(e){
+      if(e.name === 'SecurityError') toast('Bluetooth is blocked in this embedded view. Open the standalone page over https.', 6000);
+      else if(e.name !== 'NotFoundError') toast('Bluetooth: ' + e.message, 4000);
+      return;
+    }
+    Demo.stop();
+    this.wanted = true; LIVE.devName = this.dev.name || 'RaceBox';
+    this.dev.addEventListener('gattserverdisconnected', () => this.onDrop());
+    await this.link();
+  },
+  async connectNative(pick){
+    try{ await NB.BleClient.initialize(); }catch(e){ toast('Pylon needs Bluetooth permission (and Bluetooth turned on) to reach the RaceBox.', 5000); return; }
+    let id = pick ? null : S.raceboxId;
+    if(!id){
+      try{ const d = await NB.BleClient.requestDevice({ namePrefix:'RaceBox', optionalServices:[NUS] }); id = d.deviceId; S.raceboxId = id; S.raceboxName = d.name || 'RaceBox'; saveS(); }
+      catch(e){ return; }
+    }
+    Demo.stop(); this.nid = id; this.wanted = true; this.retry = 0; LIVE.devName = S.raceboxName || 'RaceBox';
+    await this.linkNative();
+  },
+  async linkNative(){
+    if(!this.wanted) return;
+    try{
+      setConn('warn', 'Connecting…');
+      await NB.BleClient.connect(this.nid, () => { this.connected = false; this.onDrop(); }, { timeout:10000 });
+      await NB.BleClient.startNotifications(this.nid, NUS, NUS_TX, dv => Parser.feed(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength)));
+      this.connected = true; this.retry = 0; LIVE.prevItow = null; LIVE.src = 'ble';
+      setConn('on', LIVE.devName); WakeLock.on(); toast('Connected to ' + LIVE.devName);
+    }catch(e){ this.connected = false; try{ await NB.BleClient.disconnect(this.nid); }catch(_){} this.onDrop(); }
+  },
+  async link(){
+    try{
+      setConn('warn', 'Connecting…');
+      const srv = await this.dev.gatt.connect();
+      const svc = await srv.getPrimaryService(NUS);
+      this.chr = await svc.getCharacteristic(NUS_TX);
+      this.chr.addEventListener('characteristicvaluechanged', e => { const v = e.target.value; Parser.feed(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)); });
+      await this.chr.startNotifications();
+      this.retry = 0; LIVE.prevItow = null; LIVE.src = 'ble';
+      setConn('on', LIVE.devName); WakeLock.on(); toast('Connected to ' + LIVE.devName);
+    }catch(e){ setConn('off', 'Link failed'); this.onDrop(); }
+  },
+  onDrop(){
+    LIVE.src = null; setConn('off', 'Reconnecting…');
+    if(!this.wanted) { setConn('off', 'Not connected'); return; }
+    const wait = Math.min(5000, 800 * ++this.retry);
+    setTimeout(() => { if(!this.wanted) return; if(NATIVE){ if(!this.connected) this.linkNative(); } else if(this.dev && !this.dev.gatt.connected) this.link(); }, wait);
+  },
+  disconnect(){ this.wanted = false; if(NATIVE){ this.connected = false; if(this.nid) NB.BleClient.disconnect(this.nid).catch(() => {}); } else try{ this.dev.gatt.disconnect(); }catch(e){} setConn('off', 'Not connected'); LIVE.src = null; WakeLock.off(); }
+};
+function setConn(cls, text){ $('sDot').className = 'dot ' + cls; $('sDev').textContent = text;
+  $('btnConnect').textContent = cls === 'on' ? (LIVE.src === 'demo' ? 'Stop demo' : 'Disconnect') : (NATIVE && BLE.wanted ? 'Cancel' : 'Connect RaceBox'); }
+
+const WakeLock = { lock:null, want:false,
+  async on(){ this.want = true; if(NATIVE){ NB.KeepAwake.keepAwake().catch(() => {}); return; } try{ if('wakeLock' in navigator && !this.lock){ this.lock = await navigator.wakeLock.request('screen'); this.lock.addEventListener('release', () => this.lock = null); } }catch(e){} },
+  off(){ this.want = false; if(NATIVE){ NB.KeepAwake.allowSleep().catch(() => {}); return; } try{ this.lock && this.lock.release(); }catch(e){} this.lock = null; } };
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible' && WakeLock.want) WakeLock.on(); });
+
+/* ---------------- zero-G calibration ---------------- */
+const Zero = { active:false, acc:[],
+  start(){ if(!LIVE.last){ toast('Connect first'); return; } this.active = true; this.acc = []; $('zeroInfo').textContent = 'Hold still…'; },
+  add(s){ this.acc.push([s.rawLong, s.rawLat]); if(this.acc.length >= 50){ this.active = false;
+    S.zeroLong = this.acc.reduce((a, v) => a + v[0], 0) / this.acc.length; S.zeroLat = this.acc.reduce((a, v) => a + v[1], 0) / this.acc.length; saveS();
+    $('zeroInfo').textContent = `Offsets saved: long ${S.zeroLong.toFixed(3)} g, lat ${S.zeroLat.toFixed(3)} g`; } } };
+
+/* =====================================================================
+   Demo: a simulated RaceBox emitting real binary packets
+   ===================================================================== */
+const Demo = {
+  timer:null, path:null, phase:'stage', clock:0, runNo:0, origin:{ lat:39.0997, lon:-94.5786 },
+  build(){
+    // [length m, curvature 1/m]  — a ~600 m autocross course
+    const segs = [[25,0],[14,1/14],[14,-1/14],[14,1/14],[14,-1/14],[14,1/14],[30,0],[94,1/30],[45,0],[31,-1/10],[50,0],
+      [18,-1/18],[18,1/18],[40,0],[63,1/40],[22,-1/12],[45,0],[60,0]];
+    const ds = 0.5, P = []; let x = 0, y = 0, h = 0, s = 0;
+    for(const [len, k] of segs) for(let i = 0; i < len / ds; i++){ P.push({ x, y, h, k, s }); h += k * ds; x += Math.sin(h) * ds; y += Math.cos(h) * ds; s += ds; }
+    this.path = P; this.total = s; this.finishS = s - 45;
+    const tr = (sv) => { const p = P[Math.min(P.length - 1, Math.round(sv / ds))]; return p; };
+    const ll = (p) => ({ lat:this.origin.lat + p.y / (EARTH * DEG), lon:this.origin.lon + p.x / (EARTH * DEG * Math.cos(this.origin.lat * DEG)) });
+    const a = tr(4), b = tr(this.finishS);
+    COURSES['Demo Event'] = { start:{ ...ll(a), hdg:a.h / DEG, w:15 }, finish:{ ...ll(b), hdg:b.h / DEG, w:15 } };
+    saveC();
+  },
+  profile(){
+    const P = this.path, n = P.length, mu = 0.92 + Math.random() * 0.08, acc = 0.42 * G * (0.9 + Math.random() * 0.1), ds = 0.5;
+    const v = new Float64Array(n);
+    for(let i = 0; i < n; i++) v[i] = Math.min(28, Math.sqrt(mu * G / Math.max(1e-4, Math.abs(P[i].k))));
+    v[0] = 0;
+    for(let i = 1; i < n; i++) v[i] = Math.min(v[i], Math.sqrt(v[i - 1] ** 2 + 2 * acc * ds));
+    const stopI = n - 1; v[stopI] = 0;
+    for(let i = n - 2; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] ** 2 + 2 * mu * G * 0.95 * ds));
+    for(let i = 0; i < n; i++) v[i] = Math.max(v[i], i < n - 3 ? 0.3 : 0);
+    // time at each point
+    const t = new Float64Array(n); for(let i = 1; i < n; i++) t[i] = t[i - 1] + ds / Math.max(0.3, (v[i] + v[i - 1]) / 2);
+    this.v = v; this.tp = t; this.wob = Math.random() * 6; this.wobA = 0.3 + Math.random() * 0.6;
+  },
+  start(){
+    BLE.wanted && BLE.disconnect();
+    if(!this.path) this.build();
+    S.event = 'Demo Event'; saveS(); syncSettingsUI();
+    this.phase = 'stage'; this.clock = 0; this.profile(); LIVE.prevItow = null; LIVE.src = 'demo'; LIVE.devName = 'Demo RaceBox';
+    setConn('on', 'Demo RaceBox'); $('btnDemo').textContent = 'Stop demo'; WakeLock.on();
+    this.itow = 300000000; this.timer = setInterval(() => this.tick(), 40);
+    if(OBD.state === 'off' || !OBD.state) OBD.start(new FakeELM(), 'Demo OBD adapter');
+    toast('Demo running — watch the Live tab');
+  },
+  stop(){ if(!this.timer) return; clearInterval(this.timer); this.timer = null; if(OBD.fake) OBD.stop(); LIVE.src = null; setConn('off', 'Not connected'); $('btnDemo').textContent = 'Start demo'; WakeLock.off(); },
+  tick(){
+    this.itow += 40; this.clock += 0.04;
+    const P = this.path, ds = 0.5;
+    let p, v = 0, lg = 0, k = 0, h = 0;
+    if(this.phase === 'stage'){
+      p = P[0]; h = p.h;
+      if(this.clock > 0.6 && Timing.state === 'idle') Timing.arm();
+      if(this.clock > 6.5){ this.phase = 'run'; this.clock = 0; }
+    } else if(this.phase === 'run'){
+      const t = this.tp; let i = 0; while(i < t.length - 1 && t[i + 1] < this.clock) i++;
+      if(i >= t.length - 2){ this.phase = 'done'; this.clock = 0; p = P[P.length - 1]; }
+      else { const f = (this.clock - t[i]) / (t[i + 1] - t[i]); p = P[i]; v = this.v[i] + f * (this.v[i + 1] - this.v[i]);
+        lg = (this.v[i + 1] ** 2 - this.v[i] ** 2) / (2 * ds) / G; k = p.k; h = p.h; }
+    } else { p = P[P.length - 1]; h = p.h; if(this.clock > 4){ this.phase = 'stage'; this.clock = 0; this.profile(); } }
+    // lateral wobble so each run takes a slightly different line
+    const off = this.phase === 'run' ? Math.sin(p.s / 25 + this.wob) * this.wobA : 0;
+    const x = p.x + Math.cos(h) * off + (Math.random() - .5) * 0.15, y = p.y - Math.sin(h) * off + (Math.random() - .5) * 0.15;
+    const lat = this.origin.lat + y / (EARTH * DEG), lon = this.origin.lon + x / (EARTH * DEG * Math.cos(this.origin.lat * DEG));
+    const latg = v * v * k / G; // k>0 = right turn -> rightward acceleration
+    const n = () => (Math.random() - .5) * 0.06;
+    DemoCar.update(v, lg, 0.04);
+    const pkt = encodePacket({ itow:this.itow, lat, lon, spd:v + (v > 0 ? (Math.random() - .5) * 0.1 : 0), hdg:((h / DEG) % 360 + 360) % 360,
+      gx:lg + n(), gy:latg + n(), gz:1 + n(), batt:87 });
+    for(let i = 0; i < pkt.length; i += 20) Parser.feed(pkt.subarray(i, i + 20)); // BLE-sized chunks
+  }
+};
+function encodePacket(f){
+  const b = new Uint8Array(88), dv = new DataView(b.buffer), L = true, o = 6, now = new Date();
+  b[0] = 0xB5; b[1] = 0x62; b[2] = 0xFF; b[3] = 0x01; dv.setUint16(4, 80, L);
+  dv.setUint32(o, f.itow >>> 0, L); dv.setUint16(o + 4, now.getUTCFullYear(), L); b[o + 6] = now.getUTCMonth() + 1; b[o + 7] = now.getUTCDate();
+  b[o + 8] = now.getUTCHours(); b[o + 9] = now.getUTCMinutes(); b[o + 10] = now.getUTCSeconds(); b[o + 11] = 0x07;
+  dv.setInt32(o + 16, now.getUTCMilliseconds() * 1e6, L);
+  b[o + 20] = 3; b[o + 21] = 1; b[o + 23] = 14;
+  dv.setInt32(o + 24, Math.round(f.lon * 1e7), L); dv.setInt32(o + 28, Math.round(f.lat * 1e7), L);
+  dv.setInt32(o + 36, 280000, L); dv.setUint32(o + 40, 600, L);
+  dv.setInt32(o + 48, Math.round(f.spd * 1000), L); dv.setInt32(o + 52, Math.round(f.hdg * 1e5), L);
+  dv.setUint16(o + 64, 120, L); b[o + 67] = f.batt;
+  dv.setInt16(o + 68, Math.round(f.gx * 1000), L); dv.setInt16(o + 70, Math.round(f.gy * 1000), L); dv.setInt16(o + 72, Math.round(f.gz * 1000), L);
+  let ca = 0, cb = 0; for(let k = 2; k < 86; k++){ ca = (ca + b[k]) & 255; cb = (cb + ca) & 255; } b[86] = ca; b[87] = cb;
+  return b;
+}
+
+/* =====================================================================
+   OBD-II over Bluetooth LE (ELM327-compatible adapters)
+   ===================================================================== */
+const OBD_DEF = {
+  rpm: { pid:'0C', n:2, f:(a, b) => (a * 256 + b) / 4,  fast:true, csv:'rpm' },
+  thr: { pid:'11', n:1, f:a => a * 100 / 255,           fast:true, csv:'throttle_pct' },
+  vss: { pid:'0D', n:1, f:a => a,                                  csv:'obd_speed_kmh' },
+  load:{ pid:'04', n:1, f:a => a * 100 / 255,                      csv:'load_pct' },
+  map: { pid:'0B', n:1, f:a => a,                                  csv:'map_kpa' },
+  maf: { pid:'10', n:2, f:(a, b) => (a * 256 + b) / 100,           csv:'maf_gs' },
+  clt: { pid:'05', n:1, f:a => a - 40,                             csv:'coolant_c' },
+  iat: { pid:'0F', n:1, f:a => a - 40,                             csv:'intake_c' },
+  oil: { pid:'5C', n:1, f:a => a - 40,                             csv:'oil_c' },
+};
+const OBD_KEYS = Object.keys(OBD_DEF);
+const PID2KEY = Object.fromEntries(OBD_KEYS.map(k => [OBD_DEF[k].pid, k]));
+const OBD_SERVICES = ['0000fff0-0000-1000-8000-00805f9b34fb', '0000ffe0-0000-1000-8000-00805f9b34fb', '000018f0-0000-1000-8000-00805f9b34fb',
+  'e7810a71-73ae-499d-8c15-faa9aef0c3f2', '6e400001-b5a3-f393-e0a9-e50e24dcca9e', '0000ffb0-0000-1000-8000-00805f9b34fb'];
+
+// Parse an ELM327 reply to a mode 01 request (single or multi-PID, spaces on/off, multi-frame CAN, several ECUs)
+function parseMode01(raw){
+  const out = {};
+  const lines = raw.replace(/>/g, '').split(/[\r\n]+/).map(l => l.replace(/\s+/g, '').toUpperCase()).filter(Boolean);
+  const frames = [], singles = [];
+  for(const l of lines){
+    if(/^[0-9A-F]:[0-9A-F]+$/.test(l)) frames.push(l.slice(2));     // multi-frame body "0:410C..."
+    else if(/^[0-9A-F]{3}$/.test(l)) continue;                       // multi-frame byte count
+    else if(/^41[0-9A-F]+$/.test(l)) singles.push(l);
+  }
+  if(frames.length) singles.push(frames.join(''));
+  for(const hex of singles){
+    let i = 2;
+    while(i + 2 <= hex.length){
+      const pid = hex.slice(i, i + 2), key = PID2KEY[pid]; if(!key) break;
+      const d = OBD_DEF[key]; if(i + 2 + d.n * 2 > hex.length) break;
+      const by = []; for(let k = 0; k < d.n; k++) by.push(parseInt(hex.slice(i + 2 + k * 2, i + 4 + k * 2), 16));
+      if(out[key] == null) out[key] = d.f(...by);
+      i += 2 + d.n * 2;
+    }
+  }
+  return out;
+}
+function parseSupported(raw, base){
+  const m = raw.replace(/\s+/g, '').toUpperCase().match(new RegExp('41' + base.toString(16).padStart(2, '0').toUpperCase() + '([0-9A-F]{8})'));
+  if(!m) return null; const bits = parseInt(m[1], 16) >>> 0, set = [];
+  for(let i = 0; i < 32; i++) if(bits & (1 << (31 - i))) set.push((base + i + 1).toString(16).padStart(2, '0').toUpperCase());
+  return set;
+}
+
+class BleSerial {
+  constructor(dev){ this.dev = dev; this.onData = null; }
+  async open(){
+    const srv = await this.dev.gatt.connect();
+    let svcs = []; try{ svcs = await srv.getPrimaryServices(); }catch(e){}
+    for(const svc of svcs){
+      let chars = []; try{ chars = await svc.getCharacteristics(); }catch(e){ continue; }
+      const rx = chars.find(c => c.properties.notify || c.properties.indicate), tx = chars.find(c => c.properties.writeWithoutResponse || c.properties.write);
+      if(rx && tx){
+        this.tx = tx; this.rx = rx;
+        rx.addEventListener('characteristicvaluechanged', e => { const v = e.target.value; this.onData && this.onData(new TextDecoder().decode(new Uint8Array(v.buffer, v.byteOffset, v.byteLength))); });
+        await rx.startNotifications(); return true;
+      }
+    }
+    throw new Error('No serial service found on this device. Is it a Bluetooth LE OBD adapter?');
+  }
+  async write(text){
+    const b = new TextEncoder().encode(text);
+    for(let i = 0; i < b.length; i += 20){ const part = b.slice(i, i + 20);
+      if(this.tx.properties.writeWithoutResponse) await this.tx.writeValueWithoutResponse(part); else await this.tx.writeValue(part); }
+  }
+  close(){ try{ this.dev.gatt.disconnect(); }catch(e){} }
+}
+
+// Native Bluetooth LE serial (app build)
+class NativeBleSerial {
+  constructor(id){ this.id = id; this.onData = null; this.reopenable = true; }
+  async open(){
+    await NB.BleClient.initialize();
+    await NB.BleClient.connect(this.id, () => OBD.onLinkDrop(this), { timeout:10000 });
+    const svcs = await NB.BleClient.getServices(this.id), known = OBD_SERVICES.map(u => u.toLowerCase());
+    svcs.sort((a, b) => (known.indexOf(a.uuid.toLowerCase()) + 1 || 99) - (known.indexOf(b.uuid.toLowerCase()) + 1 || 99));
+    for(const svc of svcs){
+      const rx = svc.characteristics.find(c => c.properties.notify || c.properties.indicate), tx = svc.characteristics.find(c => c.properties.writeWithoutResponse || c.properties.write);
+      if(rx && tx){
+        this.svc = svc.uuid; this.tx = tx.uuid; this.wnr = tx.properties.writeWithoutResponse;
+        await NB.BleClient.startNotifications(this.id, svc.uuid, rx.uuid, dv => this.onData && this.onData(new TextDecoder().decode(dv)));
+        return true;
+      }
+    }
+    throw new Error('No serial service found on this device. Is it a Bluetooth LE OBD adapter?');
+  }
+  async write(text){
+    const b = new TextEncoder().encode(text);
+    for(let i = 0; i < b.length; i += 20){ const part = b.slice(i, i + 20), dv = new DataView(part.buffer);
+      if(this.wnr) await NB.BleClient.writeWithoutResponse(this.id, this.svc, this.tx, dv); else await NB.BleClient.write(this.id, this.svc, this.tx, dv); }
+  }
+  close(){ NB.BleClient.disconnect(this.id).catch(() => {}); }
+}
+// Native classic Bluetooth serial port (SPP), for adapters like the OBDLink MX+
+class SppSerial {
+  constructor(addr){ this.addr = addr; this.onData = null; this.reopenable = true; }
+  async open(){
+    const BS = NB.BluetoothSerial;
+    const en = await BS.isEnabled(); if(!en.enabled) await BS.enable();
+    try{ await BS.connect({ address:this.addr }); }catch(e){ await BS.connectInsecure({ address:this.addr }); }
+    this.h = await BS.addListener('onRead', r => this.onData && this.onData(r.value));
+    await BS.startNotifications({ address:this.addr, delimiter:'>' });
+    return true;
+  }
+  async write(text){ await NB.BluetoothSerial.write({ address:this.addr, value:text }); }
+  close(){ const BS = NB.BluetoothSerial; try{ this.h && this.h.remove(); }catch(e){}
+    BS.stopNotifications({ address:this.addr }).catch(() => {}); BS.disconnect({ address:this.addr }).catch(() => {}); }
+}
+
+const OBD = {
+  state:'off', link:null, name:'', vals:{}, volt:null, supported:null, multi:false, suffix:true, hz:0, hzCount:0, fake:false, dev:null, wanted:false, proto:'',
+  snapshot(){ const now = performance.now(), o = {}; let any = false;
+    for(const k in this.vals){ const v = this.vals[k]; if(now - v.t < 1500){ o[k] = v.v; any = true; } } return any ? o : null; },
+  async connect(pick){
+    if(this.state !== 'off' || (NATIVE && this.wanted)){ this.wanted = false; this.stop(); return; }
+    if(NATIVE) return this.connectNative(pick);
+    if(!navigator.bluetooth){ toast('This browser has no Web Bluetooth. Use Chrome on Android.', 4000); return; }
+    let dev;
+    try{ dev = await navigator.bluetooth.requestDevice({ acceptAllDevices:true, optionalServices:OBD_SERVICES }); }
+    catch(e){ if(e.name === 'SecurityError') toast('Bluetooth is blocked in this embedded view. Open the standalone page over https.', 6000);
+      else if(e.name !== 'NotFoundError') toast('Bluetooth: ' + e.message, 4000); return; }
+    if(Demo.timer) Demo.stop();
+    this.dev = dev; this.wanted = true;
+    dev.addEventListener('gattserverdisconnected', () => { if(this.fake) return; this.setState('off', 'Adapter disconnected'); if(this.wanted) setTimeout(() => this.reopen(), 1500); });
+    await this.reopen();
+  },
+  async reopen(){
+    if(!this.dev || !this.wanted) return;
+    const link = new BleSerial(this.dev);
+    try{ this.setState('init', 'Connecting…'); await link.open(); this.start(link, this.dev.name || 'OBD adapter'); }
+    catch(e){ this.setState('off', e.message); toast('OBD: ' + e.message, 5000); if(this.wanted && e.name === 'NetworkError') setTimeout(() => this.reopen(), 2500); }
+  },
+  async connectNative(pick){
+    let dev = !pick && S.obdDev;
+    if(!dev){
+      const type = await new Promise(res => {
+        window._modalCancel = () => res(null);
+        modal(`<h3>Connect OBD adapter</h3><div class="hint">Which kind of adapter do you have?</div>
+          <button data-t="ble">Bluetooth LE<small>OBDLink CX, Vgate iCar Pro BLE / 2S, Veepeak BLE, vLinker BLE</small></button>
+          <button data-t="spp">Classic Bluetooth<small>OBDLink MX+ / LX, most ELM327 clones. Pair it in Android settings first.</small></button>
+          <button data-t="">Cancel</button>`);
+        $('modalSheet').querySelectorAll('button').forEach(b => b.onclick = () => { closeModal(); res(b.dataset.t || null); });
+      });
+      if(!type) return;
+      if(type === 'ble'){
+        try{ await NB.BleClient.initialize(); const d = await NB.BleClient.requestDevice({ optionalServices:OBD_SERVICES }); dev = { type, id:d.deviceId, name:d.name || 'OBD adapter' }; }
+        catch(e){ if(!/cancel/i.test(String(e && e.message))) toast('Bluetooth: ' + (e && e.message), 4000); return; }
+      } else {
+        dev = await this.pickClassic(); if(!dev) return;
+      }
+      S.obdDev = dev; saveS();
+    }
+    if(Demo.timer) Demo.stop();
+    this.dev = dev; this.wanted = true; this.retry = 0; this.name = dev.name;
+    await this.reopenNative();
+  },
+  async pickClassic(){
+    const BS = NB.BluetoothSerial;
+    try{ const en = await BS.isEnabled(); if(!en.enabled) await BS.enable(); }catch(e){ toast('Turn Bluetooth on and allow the permission.', 4000); return null; }
+    return new Promise(async res => {
+      window._modalCancel = () => res(null);
+      modal('<h3>Classic Bluetooth adapters</h3><div class="hint">Searching for nearby adapters… (about 5 seconds)</div>');
+      let devices = [];
+      try{ devices = (await BS.scan()).devices || []; }catch(e){ closeModal(); toast('Scan failed: ' + (e && e.message), 4000); res(null); return; }
+      if($('modal').hidden) return; // cancelled
+      const seen = new Set(); devices = devices.filter(d => d.address && !seen.has(d.address) && seen.add(d.address));
+      devices.sort((a, b) => /obd|elm|vlink|veepeak|obdlink|vgate|v-link|konnwei|kiwi/i.test(b.name || '') - /obd|elm|vlink|veepeak|obdlink|vgate|v-link|konnwei|kiwi/i.test(a.name || ''));
+      modal(`<h3>Choose your adapter</h3><div class="hint">${devices.length ? 'Tap your OBD adapter. If it is not listed, make sure it is plugged in with the ignition on.' : 'Nothing found. Make sure the adapter is plugged in with the ignition on, then try again.'}</div>` +
+        devices.map((d, i) => `<button data-i="${i}">${esc(d.name || 'Unnamed device')}<small>${esc(d.address)}</small></button>`).join('') + '<button data-i="-1">Cancel</button>');
+      $('modalSheet').querySelectorAll('button').forEach(b => b.onclick = () => { closeModal(); const d = devices[+b.dataset.i]; res(d ? { type:'spp', id:d.address, name:d.name || d.address } : null); });
+    });
+  },
+  async reopenNative(){
+    if(!this.wanted || !this.dev) return;
+    const link = this.dev.type === 'spp' ? new SppSerial(this.dev.id) : new NativeBleSerial(this.dev.id);
+    try{ this.setState('init', 'Connecting…'); await link.open(); this.retry = 0; this.start(link, this.dev.name); }
+    catch(e){
+      try{ link.close(); }catch(_){}
+      this.setState('off', 'Can\'t reach the adapter (' + ((e && e.message) || 'error') + '). Retrying…');
+      if(this.wanted) setTimeout(() => this.reopenNative(), Math.min(8000, 1500 * ++this.retry));
+    }
+  },
+  onLinkDrop(link){
+    if(link !== this.link) return;
+    this.running = false; this.link = null; this.vals = {}; this.setState('off', 'Adapter disconnected. Reconnecting…');
+    if(this.wanted) setTimeout(() => NATIVE ? this.reopenNative() : this.reopen(), 1500);
+  },
+  start(link, name){
+    this.link = link; this.name = name; this.fake = link instanceof FakeELM; this.buf = ''; this.pending = null; this.vals = {};
+    link.onData = t => this.onRx(t);
+    this.run();
+  },
+  stop(){ this.running = false; if(this.link) this.link.close(); this.link = null; this.vals = {}; this.setState('off', 'Not connected'); if(NATIVE) $('btnObd').textContent = 'Connect OBD'; },
+  setState(st, msg){ this.state = st; this.msg = msg; const dot = $('oDot');
+    dot.className = 'dot ' + (st === 'live' ? 'on' : st === 'off' ? 'off' : 'warn');
+    $('sObd').textContent = st === 'live' ? this.hz + ' Hz' : st === 'off' ? 'off' : '…';
+    $('btnObd').textContent = st === 'off' ? (NATIVE && this.wanted ? 'OBD …' : 'Connect OBD') : st === 'live' ? 'OBD ✓' : 'OBD …'; $('btnObd2').textContent = st === 'off' ? 'Connect OBD adapter' : 'Disconnect OBD';
+    $('obdInfo').innerHTML = esc(this.name ? this.name + ': ' : '') + esc(msg || '') + (this.supported ? '<br>Reading: ' + OBD_KEYS.filter(k => k !== 'vss' && this.has(k)).map(k => ({ rpm:'RPM', thr:'throttle', load:'engine load', map:'boost/MAP', maf:'airflow', clt:'coolant', iat:'intake temp', oil:'oil temp' })[k]).join(', ') : '') + (this.proto ? '<br>Protocol: ' + esc(this.proto) : '');
+    dirty = true; },
+  has(k){ return !this.supported || this.supported.has(OBD_DEF[k].pid); },
+  onRx(t){ this.buf += t; const i = this.buf.indexOf('>'); if(i >= 0 && this.pending){ const p = this.pending; this.pending = null; clearTimeout(p.timer); const r = this.buf.slice(0, i); this.buf = this.buf.slice(i + 1); p.resolve(r); } else if(i >= 0) this.buf = this.buf.slice(i + 1); },
+  send(cmd, ms = 1200){ return new Promise(res => {
+    this.buf = '';
+    this.pending = { resolve:res, timer:setTimeout(() => { this.pending = null; res(null); }, ms) };
+    this.link.write(cmd + '\r').catch(() => { if(this.pending){ clearTimeout(this.pending.timer); this.pending = null; } res(null); });
+  }); },
+  async run(){
+    this.running = true; this.supported = null; this.proto = ''; this.multi = false; this.suffix = true;
+    this.setState('init', 'Starting adapter…');
+    await this.send('ATZ', 2500); await this.send('ATE0'); await this.send('ATL0'); await this.send('ATS0'); await this.send('ATH0'); await this.send('ATAT2'); await this.send('ATSP0');
+    this.setState('init', 'Talking to the car…');
+    const r0 = await this.send('0100', 9000);
+    if(!this.running) return;
+    if(!r0 || /UNABLE|NO ?DATA|ERROR|BUS/i.test(r0) || !parseSupported(r0, 0)){
+      this.setState('warn', 'Adapter connected, but the car is not answering. Is the ignition on? Retrying…');
+      setTimeout(() => this.running && this.run(), 4000); return;
+    }
+    const sup = new Set(parseSupported(r0, 0));
+    for(const base of [0x20, 0x40]){ if(!sup.has(base.toString(16).toUpperCase())) break; const r = await this.send('01' + base.toString(16).toUpperCase().padStart(2, '0'), 2000); const s = r && parseSupported(r, base); if(!s) break; s.forEach(x => sup.add(x)); }
+    this.supported = sup;
+    const dp = await this.send('ATDP'); this.proto = dp ? dp.replace(/[\r\n>]/g, ' ').trim() : '';
+    // try asking for RPM + throttle in one request (CAN cars)
+    if(this.has('rpm') && this.has('thr')){ const r = await this.send('010C111'); const v = r && parseMode01(r); this.multi = !!(v && v.rpm != null && v.thr != null); }
+    const t = await this.send('010C1'); if(!t || /\?/.test(t)) this.suffix = false;
+    this.setState('live', 'Live');
+    this.poll();
+  },
+  async poll(){
+    const fast = OBD_KEYS.filter(k => OBD_DEF[k].fast && this.has(k)), slow = OBD_KEYS.filter(k => !OBD_DEF[k].fast && this.has(k) && k !== 'vss');
+    let si = 0, fails = 0, cycle = 0;
+    while(this.running && this.link){
+      const cmds = [];
+      if(this.multi) cmds.push('01' + fast.map(k => OBD_DEF[k].pid).join('') + '1');
+      else fast.forEach(k => cmds.push('01' + OBD_DEF[k].pid + (this.suffix ? '1' : '')));
+      if(slow.length){ const k = slow[si++ % slow.length]; cmds.push('01' + OBD_DEF[k].pid + (this.suffix ? '1' : '')); }
+      if(++cycle % 25 === 0) cmds.push('ATRV');
+      for(const c of cmds){
+        const r = await this.send(c, 800); if(!this.running) return;
+        if(r == null){
+          if(++fails > 5) this.setState('warn', 'Adapter not responding…');
+          if(fails > 12 && this.link && this.link.reopenable){ const l = this.link; this.onLinkDrop(l); try{ l.close(); }catch(e){} return; }
+          continue; }
+        if(c === 'ATRV'){ const m = r.match(/(\d+(\.\d+)?)V/i); if(m) this.volt = +m[1]; continue; }
+        const v = parseMode01(r), now = performance.now(); let got = false;
+        for(const k in v){ this.vals[k] = { v:v[k], t:now }; got = true; if(k === 'rpm') this.hzCount++; }
+        if(got){ fails = 0; if(this.state !== 'live') this.setState('live', 'Live'); }
+      }
+    }
+  }
+};
+
+// A pretend ELM327 for demo mode: answers the same text protocol with a small delay
+const DemoCar = { rpm:850, thr:0, vss:0, gear:1, clt:91, iat:27,
+  update(v, lg, dt){
+    const ratios = [3.63, 2.19, 1.54, 1.21, 1.0], fd = 4.1, rpmOf = g => v / (2 * Math.PI * 0.31) * 60 * ratios[g] * fd;
+    if(rpmOf(this.gear) > 6900 && this.gear < 4) this.gear++;
+    while(this.gear > 0 && rpmOf(this.gear - 1) < 5200 && lg < -0.2) this.gear--;
+    if(v < 1) this.gear = 0;
+    const target = Math.max(850, rpmOf(this.gear)); this.rpm += (target - this.rpm) * Math.min(1, dt * 12);
+    const tThr = v < 0.5 ? 0 : lg > 0.05 ? Math.min(100, 55 + lg * 110) : lg < -0.12 ? 0 : 22;
+    this.thr += (tThr - this.thr) * Math.min(1, dt * 15);
+    this.vss = v * 3.6; this.clt = 91 + Math.sin(performance.now() / 20000) * 2;
+  } };
+class FakeELM {
+  constructor(){ this.onData = null; this.sup = new Set(['04', '05', '0B', '0C', '0D', '0F', '10', '11', '20', '40', '5C']); }
+  mask(base){ let m = 0; for(let i = 0; i < 32; i++){ const p = (base + i + 1).toString(16).padStart(2, '0').toUpperCase(); if(this.sup.has(p)) m |= 1 << (31 - i); }
+    return (m >>> 0).toString(16).padStart(8, '0').toUpperCase(); }
+  async write(text){
+    const cmd = text.trim().toUpperCase(); let out;
+    if(cmd === 'ATZ') out = 'ELM327 v1.5';
+    else if(cmd === 'ATRV') out = '14.1V';
+    else if(cmd === 'ATDP') out = 'AUTO, ISO 15765-4 (CAN 11/500)';
+    else if(cmd.startsWith('AT')) out = 'OK';
+    else if(/^01(00|20|40)$/.test(cmd)) out = '41' + cmd.slice(2) + this.mask(parseInt(cmd.slice(2), 16));
+    else if(cmd.startsWith('01')){
+      let body = cmd.slice(2); if(body.length % 2) body = body.slice(0, -1);
+      const c = DemoCar, val = { '0C':[(c.rpm * 4) >> 8, (c.rpm * 4) & 255], '11':[Math.round(c.thr * 2.55)], '0D':[Math.round(c.vss)], '04':[Math.round(c.thr * 2)], '0B':[Math.round(30 + c.thr * 0.7)],
+        '05':[Math.round(c.clt + 40)], '0F':[Math.round(c.iat + 40)], '5C':[Math.round(c.clt + 14 + 40)], '10':[0, Math.round(c.rpm / 30)] };
+      out = '41'; for(let i = 0; i < body.length; i += 2){ const p = body.slice(i, i + 2); if(!val[p]){ out = 'NO DATA'; break; } out += ' ' + p + ' ' + val[p].map(b => b.toString(16).padStart(2, '0').toUpperCase()).join(' '); }
+    } else out = '?';
+    const reply = out + '\r\r>'; await new Promise(r => setTimeout(r, 18));
+    for(let i = 0; i < reply.length; i += 20) this.onData && this.onData(reply.slice(i, i + 20));
+  }
+  close(){}
+}
+$('btnObd').onclick = () => OBD.connect();
+$('btnObd2').onclick = () => OBD.connect();
+setInterval(() => { OBD.hz = OBD.hzCount; OBD.hzCount = 0; if(OBD.state === 'live') $('sObd').textContent = OBD.hz + ' Hz'; }, 1000);
+
+/* =====================================================================
+   Canvas drawing
+   ===================================================================== */
+function prep(cv){
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const w = Math.max(10, r.width), h = Math.max(10, r.height);
+  if(cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)){ cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+  return { ctx, w, h };
+}
+function drawGG(){
+  const { ctx, w, h } = prep($('gg')), cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2 - 14, scale = R / 1.5;
+  ctx.strokeStyle = '#2a323c'; ctx.lineWidth = 1; ctx.fillStyle = '#5c6774'; ctx.font = '10px system-ui';
+  for(const g of [0.5, 1, 1.5]){ ctx.beginPath(); ctx.arc(cx, cy, g * scale, 0, 7); ctx.stroke(); ctx.fillText(g + 'g', cx + 3, cy - g * scale + 11); }
+  ctx.beginPath(); ctx.moveTo(cx - R, cy); ctx.lineTo(cx + R, cy); ctx.moveTo(cx, cy - R); ctx.lineTo(cx, cy + R); ctx.stroke();
+  ctx.fillText('ACCEL', cx - 14, 11); ctx.fillText('BRAKE', cx - 15, h - 3);
+  const pre = Timing.pre; let lat = 0, lon = 0;
+  ctx.strokeStyle = 'rgba(255,176,0,.35)'; ctx.lineWidth = 2; ctx.beginPath();
+  pre.forEach((s, i) => { lat += (s.tg - lat) * 0.3; lon += (s.lg - lon) * 0.3; const x = cx + lat * scale, y = cy - lon * scale; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+  ctx.stroke();
+  if(LIVE.peak > 0){ ctx.strokeStyle = 'rgba(181,108,255,.6)'; ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.arc(cx, cy, Math.min(R, LIVE.peak * scale), 0, 7); ctx.stroke(); ctx.setLineDash([]); }
+  ctx.fillStyle = '#ffb000'; ctx.beginPath(); ctx.arc(cx + Math.max(-1.6, Math.min(1.6, LIVE.latF)) * scale, cy - Math.max(-1.6, Math.min(1.6, LIVE.longF)) * scale, 7, 0, 7); ctx.fill();
+}
+function fitBounds(pts, w, h, pad){
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for(const [x, y] of pts){ if(!isFinite(x)) continue; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  if(!isFinite(x0)){ x0 = -50; x1 = 50; y0 = -50; y1 = 50; }
+  const sx = (w - 2 * pad) / Math.max(20, x1 - x0), sy = (h - 2 * pad) / Math.max(20, y1 - y0), sc = Math.min(sx, sy);
+  const ox = w / 2 - (x0 + x1) / 2 * sc, oy = h / 2 + (y0 + y1) / 2 * sc;
+  return (x, y) => [ox + x * sc, oy - y * sc];
+}
+function drawLine(ctx, P, Lr, color){
+  if(!Lr) return; const k = lineFrame(Lr), [cx, cy] = [(Lr.lon - P.o.lon) * P.mx, (Lr.lat - P.o.lat) * P.my], half = (Lr.w || S.lineW) / 2;
+  const a = P.f(cx - k.uy * half, cy + k.ux * half), b = P.f(cx + k.uy * half, cy - k.ux * half);
+  ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.stroke();
+}
+let liveMapCache = { refId:null, pts:null };
+function drawLiveMap(){
+  const { ctx, w, h } = prep($('livemap'));
+  const last = LIVE.last; if(!last){ ctx.fillStyle = '#5c6774'; ctx.font = '12px system-ui'; ctx.fillText('No position yet', 10, 20); return; }
+  const ref = Timing.state === 'running' ? Timing.ref : bestOf(S.event);
+  const o = ref ? { lat:ref.ch.lat[0], lon:ref.ch.lon[0] } : { lat:last.lat, lon:last.lon };
+  const mx = EARTH * DEG * Math.cos(o.lat * DEG), my = EARTH * DEG, L = (lat, lon) => [(lon - o.lon) * mx, (lat - o.lat) * my];
+  const trace = (Timing.run ? Timing.run.samples : Timing.pre).map(s => L(s.lat, s.lon));
+  let refPts = [];
+  if(ref){ if(liveMapCache.refId !== ref.id){ liveMapCache = { refId:ref.id, pts:ref.ch.lat.map((la, i) => L(la, ref.ch.lon[i])) }; } refPts = liveMapCache.pts; }
+  const f = fitBounds(refPts.length ? refPts : trace.concat([L(last.lat, last.lon)]), w, h, 14);
+  const P = { o, mx, my, f };
+  const stroke = (pts, c, wd) => { ctx.strokeStyle = c; ctx.lineWidth = wd; ctx.beginPath(); pts.forEach((p, i) => { const q = f(...p); i ? ctx.lineTo(...q) : ctx.moveTo(...q); }); ctx.stroke(); };
+  if(refPts.length) stroke(refPts, '#3a4552', 4);
+  stroke(trace, '#ffb000', 2.5);
+  const cs = course(); drawLine(ctx, P, cs.start, '#2fd27a'); drawLine(ctx, P, cs.finish, '#ff4d4d');
+  const q = f(...L(last.lat, last.lon)); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(q[0], q[1], 5, 0, 7); ctx.fill();
+}
+function niceTicks(lo, hi, n){ const span = hi - lo || 1, step0 = span / n, mag = Math.pow(10, Math.floor(Math.log10(step0))), err = step0 / mag;
+  const step = (err >= 7.5 ? 10 : err >= 3.5 ? 5 : err >= 1.5 ? 2 : 1) * mag; const out = []; for(let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(10)); return out; }
+function chart(cv, o){
+  const { ctx, w, h } = prep(cv), padL = 38, padR = 8, padT = 18, padB = 16;
+  let y0 = Infinity, y1 = -Infinity;
+  for(const s of o.series) for(let i = 0; i < s.x.length; i++){ const x = s.x[i], y = s.y[i]; if(!isFinite(x) || !isFinite(y) || x < o.x0 || x > o.x1) continue; y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  if(!isFinite(y0)){ y0 = -1; y1 = 1; }
+  if(o.zero){ y0 = Math.min(y0, 0); y1 = Math.max(y1, 0); }
+  if(o.sym){ const m = Math.max(Math.abs(y0), Math.abs(y1), 0.05); y0 = -m; y1 = m; }
+  const pad = (y1 - y0) * 0.08 || 0.5; y0 -= pad; y1 += pad;
+  const X = x => padL + (x - o.x0) / ((o.x1 - o.x0) || 1) * (w - padL - padR), Y = y => padT + (y1 - y) / (y1 - y0) * (h - padT - padB);
+  ctx.font = '10px system-ui'; ctx.fillStyle = '#6b7684'; ctx.strokeStyle = '#232a33'; ctx.lineWidth = 1;
+  for(const v of niceTicks(y0, y1, 3)){ const yy = Y(v); ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(w - padR, yy); ctx.stroke(); ctx.fillText(o.fmt ? o.fmt(v) : String(v), 2, yy + 3); }
+  if(o.zero){ ctx.strokeStyle = '#47515d'; ctx.beginPath(); ctx.moveTo(padL, Y(0)); ctx.lineTo(w - padR, Y(0)); ctx.stroke(); }
+  for(const s of o.series){
+    ctx.strokeStyle = s.color; ctx.lineWidth = s.width || 1.6; ctx.beginPath(); let pen = false;
+    for(let i = 0; i < s.x.length; i++){ const x = s.x[i], y = s.y[i]; if(!isFinite(x) || !isFinite(y) || x < o.x0 || x > o.x1){ pen = false; continue; }
+      pen ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y)); pen = true; }
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#c3cbd5'; ctx.font = '600 11px system-ui'; ctx.fillText(o.label, padL, 12);
+  if(o.cursor != null && isFinite(o.cursor)){ ctx.strokeStyle = '#ffffffaa'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(X(o.cursor), padT - 4); ctx.lineTo(X(o.cursor), h - padB); ctx.stroke(); }
+  ctx.fillStyle = '#6b7684'; ctx.font = '10px system-ui'; ctx.fillText(Math.round(o.x1 * distK()) + ' ' + distU(), w - 50, h - 3);
+  cv._x = { padL, padR, w, x0:o.x0, x1:o.x1 };
+}
+
+/* =====================================================================
+   Views
+   ===================================================================== */
+let curView = 'live', dirty = true;
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => show(b.dataset.v));
+function show(v){
+  curView = v; document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.v === v));
+  document.querySelectorAll('.view').forEach(s => s.classList.toggle('active', s.id === 'v-' + v));
+  if(v === 'runs') renderRuns(); if(v === 'analyze') renderAnalyze(); if(v === 'setup') syncSettingsUI(); dirty = true;
+}
+
+/* ---------- live ---------- */
+function renderLive(){
+  const s = LIVE.last, st = Timing.state, cs = course(), b = $('banner');
+  $('sEvent').textContent = S.event;
+  $('sHz').textContent = LIVE.hz;
+  $('sFix').textContent = s ? (s.fixOk ? (s.fix === 3 ? '3D' : '2D') + ' · ' + s.sats + ' sats · ±' + s.hacc.toFixed(1) + 'm' : 'no fix · ' + s.sats + ' sats') : '—';
+  $('sBat').textContent = LIVE.batt != null && LIVE.src ? LIVE.batt + '%' + (LIVE.charging ? '⚡' : '') : '—';
+  $('spdUnit').textContent = S.units === 'mph' ? 'mph' : 'km/h';
+  $('speed').textContent = s ? Math.round(s.spd * spdK()) : 0;
+  let cls = '', txt;
+  if(!LIVE.src) txt = 'NOT CONNECTED';
+  else if(!s || !s.fixOk) txt = 'WAITING FOR GPS FIX';
+  else if(st === 'armed'){ cls = 'armed'; txt = cs.start ? 'ARMED — CROSS THE START LINE' : 'ARMED — LAUNCH TO START'; }
+  else if(st === 'running'){ cls = 'running'; txt = 'RUNNING' + (S.mode !== 'lap' && !cs.finish ? ' — STOP TO FINISH' : ''); }
+  else if(Timing.lastResult){ cls = 'fin'; txt = Timing.lastResult.isBest ? 'FINISH — NEW BEST' : 'FINISH'; }
+  else txt = 'READY — TAP ARM BEFORE STAGING';
+  b.className = 'banner ' + cls; b.textContent = txt;
+  const tm = $('timer'), dl = $('delta');
+  if(st === 'running' && Timing.run && s){
+    tm.textContent = fmtT(Math.max(0, s.t - Timing.run.startT)); tm.className = 'timer';
+    const d = Timing.liveDelta; dl.textContent = d == null ? '—' : fmtD(d); dl.className = 'big ' + (d == null ? '' : d < 0 ? 'gain' : 'loss');
+  } else if(Timing.lastResult){
+    const r = Timing.lastResult; tm.textContent = (r.approx ? '~' : '') + fmtT(r.time); tm.className = 'timer' + (r.isBest ? ' best' : '');
+    dl.textContent = r.delta == null ? '—' : fmtD(r.delta); dl.className = 'big ' + (r.delta == null ? '' : r.delta < 0 ? 'gain' : 'loss');
+  } else { tm.textContent = '0.000'; tm.className = 'timer'; dl.textContent = '—'; dl.className = 'big'; }
+  const ab = $('btnArm'); ab.className = st === 'running' ? 'running' : st === 'armed' ? 'armed' : 'primary';
+  ab.textContent = st === 'running' ? 'STOP' : st === 'armed' ? 'DISARM' : 'ARM';
+  $('latg').textContent = Math.abs(LIVE.latF).toFixed(2); $('longg').textContent = LIVE.longF.toFixed(2); $('peakg').textContent = LIVE.peak.toFixed(2);
+  const o = OBD.snapshot(), ol = $('obdLive');
+  ol.hidden = !OBD.state || OBD.state === 'off';
+  if(!ol.hidden){
+    const rpm = o && o.rpm, sr = +S.shiftRpm || 6500;
+    $('oRpm').textContent = rpm != null ? Math.round(rpm / 10) * 10 : '—';
+    const f = rpm != null ? Math.min(1, rpm / sr) : 0; $('oShift').style.width = (f * 100) + '%'; $('oShift').style.setProperty('--sw', (100 / Math.max(f, 0.01)) + '%');
+    ol.classList.toggle('shift', rpm != null && rpm >= sr && (performance.now() % 200) < 120);
+    $('oThr').textContent = o && o.thr != null ? Math.round(o.thr) + '%' : '—'; $('oThrBar').style.width = (o && o.thr != null ? o.thr : 0) + '%';
+    $('oClt').textContent = o && o.clt != null ? fmtTemp(o.clt) : '—';
+    const x = o && o.oil != null ? ['Oil', fmtTemp(o.oil)] : o && o.iat != null ? ['Intake', fmtTemp(o.iat)] : ['Volts', OBD.volt != null ? OBD.volt.toFixed(1) : '—'];
+    $('oXl').textContent = x[0]; $('oX').textContent = x[1];
+    if(rpm != null && rpm >= sr) dirty = true; // keep the shift light flashing
+  }
+  drawGG(); drawLiveMap();
+}
+function fmtTemp(c){ return S.units === 'mph' ? Math.round(c * 9 / 5 + 32) + '°F' : Math.round(c) + '°C'; }
+$('btnArm').onclick = () => { if(!LIVE.src){ toast('Connect the RaceBox first'); return; } Timing.arm(); };
+$('btnConnect').onclick = () => { if(LIVE.src === 'demo'){ Demo.stop(); return; } BLE.connect(); };
+
+/* ---------- runs ---------- */
+function events(){ const set = new Set(RUNS.map(r => r.event)); set.add(S.event); return [...set]; }
+function renderRuns(){
+  const sel = $('runsEvent'), evs = events(), cur = sel.value && evs.includes(sel.value) ? sel.value : S.event;
+  sel.innerHTML = evs.map(e => `<option ${e === cur ? 'selected' : ''}>${esc(e)}</option>`).join('');
+  const list = eventRuns(cur).sort((a, b) => a.created - b.created), best = bestOf(cur);
+  $('eventList').innerHTML = evs.map(e => `<option value="${esc(e)}">`).join('');
+  if(!list.length){ $('runList').innerHTML = '<div class="empty">No runs in this event yet.</div>'; return; }
+  $('runList').innerHTML = list.map((r, i) => {
+    const isB = best && r.id === best.id, d = best && r.time != null && !isB ? r.time - best.time : null;
+    const when = new Date(r.created).toLocaleTimeString([], { hour:'numeric', minute:'2-digit' });
+    return `<div class="runrow" data-id="${r.id}"><span class="n">#${i + 1}</span>
+      <span class="t ${isB ? 'best' : ''}">${r.approx ? '~' : ''}${fmtT(r.time)}</span>
+      <span class="d ${d == null ? '' : 'loss'}">${isB ? 'BEST' : d == null ? '' : fmtD(d)}</span>
+      <span class="m">${when}<br>${Math.round(r.stats.vmax * spdK())} ${S.units === 'mph' ? 'mph' : 'km/h'} · ${r.stats.latMax.toFixed(2)}g${r.name ? '<br>' + esc(r.name.slice(0, 30)) : ''}</span></div>`;
+  }).reverse().join('');
+  document.querySelectorAll('.runrow').forEach(el => el.onclick = () => { AN.a = el.dataset.id; AN.b = 'auto'; show('analyze'); });
+}
+$('runsEvent').onchange = renderRuns;
+function esc(s){ return String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]); }
+
+/* ---------- analyze ---------- */
+const AN = { a:null, b:'auto', cursor:0, mapMode:'speed', res:null };
+const SecCache = { key:null, html:'' };
+function renderAnalyze(){
+  if(!RUNS.length){ $('anEmpty').hidden = false; $('anBody').hidden = true; return; }
+  $('anEmpty').hidden = true; $('anBody').hidden = false;
+  let A = RUNS.find(r => r.id === AN.a) || RUNS[RUNS.length - 1]; AN.a = A.id;
+  const evRuns = eventRuns(A.event).sort((a, b) => a.created - b.created);
+  const label = r => `#${evRuns.indexOf(r) + 1}  ${r.approx ? '~' : ''}${fmtT(r.time)}`;
+  $('anA').innerHTML = RUNS.slice().sort((a, b) => b.created - a.created).map(r => `<option value="${r.id}" ${r.id === A.id ? 'selected' : ''}>#${eventRuns(r.event).sort((a, b) => a.created - b.created).indexOf(r) + 1} · ${r.approx ? '~' : ''}${fmtT(r.time)} · ${esc(r.event)}</option>`).join('');
+  let B = null;
+  if(AN.b === 'auto'){ B = bestOf(A.event); if(B && B.id === A.id) B = bestOf(A.event, A.id); }
+  else if(AN.b !== 'none') B = RUNS.find(r => r.id === AN.b) || null;
+  $('anB').innerHTML = `<option value="auto" ${AN.b === 'auto' ? 'selected' : ''}>Best${B && AN.b === 'auto' ? ' ' + label(B) : ''}</option><option value="none" ${AN.b === 'none' ? 'selected' : ''}>Nothing</option>` +
+    evRuns.filter(r => r.id !== A.id).map(r => `<option value="${r.id}" ${AN.b === r.id ? 'selected' : ''}>${label(r)}</option>`).join('');
+  // alignment
+  const res = { A, B };
+  const n = A.n, ax = new Float64Array(n).fill(NaN), dl = new Float64Array(n).fill(NaN);
+  if(B){
+    const tr = makeTrack(B), pr = makeProjector(tr, B.i0);
+    for(let i = A.i0; i <= A.i1; i++){ const [x, y] = toLocal(tr, A.ch.lat[i], A.ch.lon[i]), p = pr.project(x, y);
+      if(p && p.d2 < 1225){ ax[i] = p.d; dl[i] = (A.ch.t[i] - A.startT) - p.t; } }
+    res.L = B.L; res.tr = tr;
+  } else { for(let i = A.i0; i <= A.i1; i++) ax[i] = A.d[i]; res.L = A.L; res.tr = makeTrack(A); }
+  res.ax = ax; res.delta = smoothNaN(dl, 13); AN.res = res;
+  if(AN.cursor < A.i0 || AN.cursor > A.i1) AN.cursor = A.i0;
+  $('scrub').min = A.i0; $('scrub').max = A.i1; $('scrub').value = AN.cursor;
+  // stats
+  const st = A.stats, k = spdK(), su = S.units === 'mph' ? 'mph' : 'km/h';
+  const dB = B && A.time != null && B.time != null ? A.time - B.time : null;
+  $('anStats').innerHTML = [
+    ['Time', (A.approx ? '~' : '') + fmtT(A.time)], ['vs compare', dB == null ? '—' : `<span class="${dB < 0 ? 'gain' : 'loss'}">${fmtD(dB, 3)}</span>`],
+    ['Top speed', Math.round(st.vmax * k) + ' ' + su], ['Max lateral', st.latMax.toFixed(2) + ' g'], ['Max braking', st.brk.toFixed(2) + ' g'],
+    ['Max accel', st.acc.toFixed(2) + ' g'], ['Distance', Math.round(A.L * distK()) + ' ' + distU()],
+    [S.units === 'mph' ? '0–30 mph' : '0–50 km/h', st.t30 != null ? st.t30.toFixed(2) + ' s' : '—'],
+    st.rpmMax != null ? ['Max RPM', Math.round(st.rpmMax)] : ['Timing', A.approx ? 'approx (no lines)' : A.trig === 'launch' && !course(A.event).start ? 'launch → line' : 'lines']
+  ].map(([l, v]) => `<div><span class="lbl">${l}</span><b>${v}</b></div>`).join('');
+  $('anName').value = A.name || '';
+  drawAnalyze();
+  renderSectors(A.event);
+  const cs = course(A.event);
+  $('lineInfo').textContent = `Start line: ${cs.start ? 'set' : 'not set (launch triggers start)'} · Finish line: ${cs.finish ? 'set' : S.mode === 'lap' ? 'uses start line in lap mode' : 'not set (stop ends the run)'}`;
+}
+function speedColor(v, vmax){ const f = Math.max(0, Math.min(1, (v - vmax * 0.35) / ((vmax * 0.65) || 1))); const hue = 240 - f * 240; return `hsl(${hue},90%,55%)`; }
+function drawAnalyze(){
+  const res = AN.res; if(!res) return; const { A, B, tr } = res;
+  // map
+  const cv = $('amap'), { ctx, w, h } = prep(cv);
+  const ptsA = []; for(let i = 0; i < A.n; i++) ptsA.push(toLocal(tr, A.ch.lat[i], A.ch.lon[i]));
+  const ptsB = B ? Array.from({ length:B.n }, (_, i) => [tr.x[i], tr.y[i]]) : [];
+  const f = fitBounds(ptsA.slice(A.i0, A.i1 + 1).concat(ptsB.slice(B ? B.i0 : 0, B ? B.i1 + 1 : 0)), w, h, 16);
+  cv._map = { f, ptsA };
+  if(B){ ctx.strokeStyle = '#5ab0ff'; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]); ctx.beginPath();
+    for(let i = B.i0; i <= B.i1; i++){ const q = f(...ptsB[i]); i === B.i0 ? ctx.moveTo(...q) : ctx.lineTo(...q); } ctx.stroke(); ctx.setLineDash([]); }
+  const mode = B ? AN.mapMode : 'speed';
+  ctx.lineWidth = 4; ctx.lineCap = 'round';
+  for(let i = A.i0; i < A.i1; i++){
+    let c;
+    if(mode === 'speed') c = speedColor(A.ch.spd[i], A.stats.vmax);
+    else { const j0 = Math.max(A.i0, i - 6), j1 = Math.min(A.i1, i + 6), g = res.delta[j1] - res.delta[j0];
+      if(!isFinite(g)) c = '#555'; else { const m = Math.min(1, Math.abs(g) / 0.05); c = g > 0 ? `rgba(255,77,77,${0.25 + 0.75 * m})` : `rgba(47,210,122,${0.25 + 0.75 * m})`; } }
+    const p = f(...ptsA[i]), q = f(...ptsA[i + 1]); ctx.strokeStyle = c; ctx.beginPath(); ctx.moveTo(...p); ctx.lineTo(...q); ctx.stroke();
+  }
+  const P = { o:tr.o, mx:tr.mx, my:tr.my, f }, cs = course(A.event);
+  drawLine(ctx, P, cs.start, '#2fd27a'); drawLine(ctx, P, cs.finish, '#ff4d4d');
+  // cursor markers
+  const ci = AN.cursor, cq = f(...ptsA[ci]);
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(cq[0], cq[1], 6, 0, 7); ctx.fill(); ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.stroke();
+  const cx = res.ax[ci];
+  if(B && isFinite(cx)){ const bi = nearestByD(B, cx); const bq = f(...ptsB[bi]); ctx.fillStyle = '#5ab0ff'; ctx.beginPath(); ctx.arc(bq[0], bq[1], 5, 0, 7); ctx.fill(); }
+  $('mapLegend').innerHTML = mode === 'speed' ? `Colour = speed (blue slow → red fast)${B ? ' · dashed blue = compare run' : ''}` :
+    '<span class="gain">green = gaining time</span> · <span class="loss">red = losing time</span> vs the compare run';
+  document.querySelectorAll('#mapMode button').forEach(b => { b.classList.toggle('on', b.dataset.m === mode); b.disabled = !B && b.dataset.m === 'gain'; });
+  // readout
+  const k = spdK(), sm = smooth(A.ch.tg, 5), sl = smooth(A.ch.lg, 5);
+  const bi = B && isFinite(cx) ? nearestByD(B, cx) : null;
+  $('readout').innerHTML = [
+    ['Distance', isFinite(cx) ? Math.round(cx * distK()) + ' ' + distU() : '—'], ['Time', fmtT(A.ch.t[ci] - A.startT)],
+    ['Delta', isFinite(res.delta[ci]) ? `<span class="${res.delta[ci] < 0 ? 'gain' : 'loss'}">${fmtD(res.delta[ci])}</span>` : '—'],
+    ['Speed', Math.round(A.ch.spd[ci] * k) + (bi != null ? ` <span style="color:var(--blue)">/ ${Math.round(B.ch.spd[bi] * k)}</span>` : '')],
+    ['Lat g', Math.abs(sm[ci]).toFixed(2)], ['Long g', sl[ci].toFixed(2)],
+    ...(A.ch.rpm ? [['RPM', A.ch.rpm[ci] != null ? Math.round(A.ch.rpm[ci]) : '—'], ['Throttle', A.ch.thr && A.ch.thr[ci] != null ? Math.round(A.ch.thr[ci]) + '%' : '—'],
+      ['Coolant', A.ch.clt && A.ch.clt[ci] != null ? fmtTemp(A.ch.clt[ci]) : '—']] : [])
+  ].map(([l, v]) => `<div>${l}<b>${v}</b></div>`).join('');
+  // charts
+  const x0 = 0, x1 = res.L, cur = res.ax[ci];
+  const sliceB = (arr, fn) => B && arr ? { x:Array.from(B.d).slice(B.i0, B.i1 + 1), y:Array.from(arr).slice(B.i0, B.i1 + 1).map(fn || (v => v)) } : null;
+  const ser = (yA, yB, fn) => [sliceB(yB, fn) && Object.assign(sliceB(yB, fn), { color:'#5ab0ff' }), { x:res.ax, y:Array.from(yA).map(fn || (v => v)), color:'#ffb000' }].filter(Boolean);
+  chart($('cSpeed'), { label:'Speed (' + (S.units === 'mph' ? 'mph' : 'km/h') + ')', x0, x1, cursor:cur, series:ser(A.ch.spd, B && B.ch.spd, v => v * k) });
+  chart($('cDelta'), { label:B ? 'Delta (s) — above zero = slower than compare' : 'Delta (pick a compare run)', x0, x1, cursor:cur, zero:true, fmt:v => v.toFixed(2),
+    series:[{ x:res.ax, y:res.delta, color:'#e9edf2', width:2 }] });
+  chart($('cLat'), { label:'Lateral g', x0, x1, cursor:cur, zero:true, fmt:v => v.toFixed(1), series:ser(smooth(A.ch.tg, 5), B && smooth(B.ch.tg, 5)) });
+  chart($('cLong'), { label:'Longitudinal g (+ accel / − brake)', x0, x1, cursor:cur, zero:true, fmt:v => v.toFixed(1), series:ser(smooth(A.ch.lg, 5), B && smooth(B.ch.lg, 5)) });
+  const nn = a => a ? a.map(v => v == null ? NaN : v) : null;
+  for(const [id, key, label, fmt] of [['cRpm', 'rpm', 'RPM', v => (v / 1000).toFixed(1) + 'k'], ['cThr', 'thr', 'Throttle (%)', v => String(Math.round(v))]]){
+    const cv = $(id), has = !!A.ch[key]; cv.hidden = !has; if(!has) continue;
+    chart(cv, { label, x0, x1, cursor:cur, fmt, series:ser(nn(A.ch[key]), B && B.ch[key] ? nn(B.ch[key]) : null).filter(s => s && s.y) });
+  }
+}
+function nearestByD(run, d){ let lo = run.i0, hi = run.i1; while(hi - lo > 1){ const m = (lo + hi) >> 1; if(run.d[m] < d) lo = m; else hi = m; } return Math.abs(run.d[lo] - d) < Math.abs(run.d[hi] - d) ? lo : hi; }
+function setCursorFromX(x){ const res = AN.res; if(!res) return; let bi = AN.cursor, bd = Infinity;
+  for(let i = res.A.i0; i <= res.A.i1; i++){ const v = Math.abs(res.ax[i] - x); if(v < bd){ bd = v; bi = i; } } AN.cursor = bi; $('scrub').value = bi; drawAnalyze(); }
+['cSpeed', 'cDelta', 'cLat', 'cLong', 'cRpm', 'cThr'].forEach(id => {
+  const cv = $(id), h = e => { const m = cv._x; if(!m) return; const r = cv.getBoundingClientRect(); const x = m.x0 + (e.clientX - r.left - m.padL) / (m.w - m.padL - m.padR) * (m.x1 - m.x0); setCursorFromX(x); };
+  cv.addEventListener('pointerdown', e => { h(e); cv.setPointerCapture(e.pointerId); }); cv.addEventListener('pointermove', e => { if(e.buttons) h(e); });
+});
+(() => { const cv = $('amap'); const h = e => { const m = cv._map, res = AN.res; if(!m || !res) return; const r = cv.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
+  let bi = AN.cursor, bd = Infinity; for(let i = res.A.i0; i <= res.A.i1; i++){ const q = m.f(...m.ptsA[i]), d = (q[0] - px) ** 2 + (q[1] - py) ** 2; if(d < bd){ bd = d; bi = i; } }
+  AN.cursor = bi; $('scrub').value = bi; drawAnalyze(); };
+  cv.addEventListener('pointerdown', e => { h(e); cv.setPointerCapture(e.pointerId); }); cv.addEventListener('pointermove', e => { if(e.buttons) h(e); }); })();
+$('scrub').oninput = e => { AN.cursor = +e.target.value; drawAnalyze(); };
+$('anA').onchange = e => { AN.a = e.target.value; AN.b = 'auto'; renderAnalyze(); };
+$('anB').onchange = e => { AN.b = e.target.value; renderAnalyze(); };
+document.querySelectorAll('#mapMode button').forEach(b => b.onclick = () => { AN.mapMode = b.dataset.m; drawAnalyze(); });
+$('anName').onchange = e => { const A = AN.res && AN.res.A; if(A){ A.name = e.target.value; DB.put(A); } };
+
+function renderSectors(ev){
+  $('secEvent').textContent = ev;
+  const runs = eventRuns(ev).filter(r => r.time != null).sort((a, b) => a.created - b.created), ref = bestOf(ev), N = Math.max(2, Math.min(10, +S.sectors || 4));
+  const key = ev + '|' + N + '|' + runs.map(r => r.id + ':' + r.time).join(',') + '|' + (ref && ref.id) + S.units;
+  if(SecCache.key === key){ $('secTable').innerHTML = SecCache.html; return; }
+  if(!ref || runs.length < 1){ $('secTable').innerHTML = '<div class="hint">Needs at least one timed run.</div>'; return; }
+  const tr = makeTrack(ref), bounds = Array.from({ length:N - 1 }, (_, k) => ref.L * (k + 1) / N);
+  const all = eventRuns(ev).sort((a, b) => a.created - b.created);
+  const rows = runs.map(r => {
+    const pr = makeProjector(tr, ref.i0); let prevD = -Infinity, prevT = 0; const T = [0]; let bk = 0;
+    for(let i = r.i0; i <= r.i1 && bk < bounds.length; i++){
+      const [x, y] = toLocal(tr, r.ch.lat[i], r.ch.lon[i]), p = pr.project(x, y); if(!p || p.d2 > 1225) continue;
+      const t = r.ch.t[i] - r.startT;
+      while(bk < bounds.length && p.d >= bounds[bk] && prevD < bounds[bk]){ const f = isFinite(prevD) ? (bounds[bk] - prevD) / ((p.d - prevD) || 1) : 1; T.push(prevT + f * (t - prevT)); bk++; }
+      prevD = p.d; prevT = t;
+    }
+    if(T.length !== N) return { r, sec:null };
+    T.push(r.time); return { r, sec:T.slice(1).map((v, k) => v - T[k]) };
+  });
+  const best = Array.from({ length:N }, (_, k) => Math.min(...rows.filter(x => x.sec).map(x => x.sec[k])));
+  let html = '<table><tr><th>Run</th>' + best.map((_, k) => `<th>S${k + 1}</th>`).join('') + '<th>Total</th></tr>';
+  for(const { r, sec } of rows) html += `<tr><td>#${all.indexOf(r) + 1}</td>` + (sec ? sec.map((v, k) => `<td class="${Math.abs(v - best[k]) < 1e-6 ? 'sb' : ''}">${v.toFixed(2)}</td>`).join('') : `<td colspan="${N}" style="text-align:center;color:var(--dim)">off course</td>`) + `<td>${r.approx ? '~' : ''}${fmtT(r.time)}</td></tr>`;
+  if(best.every(isFinite)) html += '<tr><td><b>Ideal</b></td>' + best.map(v => `<td class="sb">${v.toFixed(2)}</td>`).join('') + `<td class="sb">${fmtT(best.reduce((a, b) => a + b, 0))}</td></tr>`;
+  html += '</table>';
+  SecCache.key = key; SecCache.html = html; $('secTable').innerHTML = html;
+}
+
+function lineAtCursor(){
+  const A = AN.res && AN.res.A; if(!A) return null; const i = AN.cursor, ch = A.ch;
+  let hdg = ch.hdg[i];
+  if(ch.spd[i] < 3){ const a = Math.max(0, i - 6), b = Math.min(A.n - 1, i + 6); const tr = AN.res.tr;
+    const p = toLocal(tr, ch.lat[a], ch.lon[a]), q = toLocal(tr, ch.lat[b], ch.lon[b]); hdg = (Math.atan2(q[0] - p[0], q[1] - p[1]) / DEG + 360) % 360; }
+  return { lat:ch.lat[i], lon:ch.lon[i], hdg, w:+S.lineW || 15 };
+}
+function setLine(which){ const A = AN.res && AN.res.A, L = lineAtCursor(); if(!L) return;
+  COURSES[A.event] = Object.assign({}, COURSES[A.event], { [which]:L }); saveC(); retimeEvent(A.event); renderAnalyze(); renderRuns();
+  toast(`${which === 'start' ? 'Start' : 'Finish'} line set — ${eventRuns(A.event).length} runs re-timed`); }
+$('btnSetStart').onclick = () => setLine('start');
+$('btnSetFinish').onclick = () => setLine('finish');
+$('btnClearLines').onclick = () => { const A = AN.res && AN.res.A; if(!A) return; delete COURSES[A.event]; saveC(); retimeEvent(A.event); renderAnalyze(); toast('Lines cleared'); };
+let delArm = 0;
+$('btnDel').onclick = async () => { const A = AN.res && AN.res.A; if(!A) return;
+  if(Date.now() - delArm > 3000){ delArm = Date.now(); $('btnDel').textContent = 'Tap again to delete'; setTimeout(() => $('btnDel').textContent = 'Delete run', 3000); return; }
+  await DB.del(A.id); RUNS = RUNS.filter(r => r.id !== A.id); AN.a = null; SecCache.key = null; $('btnDel').textContent = 'Delete run'; renderAnalyze(); renderRuns(); toast('Run deleted'); };
+
+/* ---------- exports ---------- */
+function fileBase(r){ return (r.event + '-run' + (eventRuns(r.event).sort((a, b) => a.created - b.created).indexOf(r) + 1)).replace(/[^\w.-]+/g, '_'); }
+$('btnCsv').onclick = () => { const r = AN.res && AN.res.A; if(!r) return; const c = r.ch, k = spdK();
+  const ok = OBD_KEYS.filter(key => c[key]);
+  const lines = [`time_s,distance_m,latitude,longitude,speed_${S.units === 'mph' ? 'mph' : 'kmh'},heading_deg,lat_g,long_g,vert_g,alt_m,sats,hacc_m` + ok.map(key => ',' + OBD_DEF[key].csv).join('')];
+  for(let i = 0; i < r.n; i++) lines.push([(c.t[i] - r.startT).toFixed(3), r.d[i].toFixed(2), c.lat[i].toFixed(7), c.lon[i].toFixed(7), (c.spd[i] * k).toFixed(2), c.hdg[i], c.tg[i], c.lg[i], c.vg[i], c.alt[i], c.sats[i], c.hacc[i], ...ok.map(key => c[key][i] ?? '')].join(','));
+  download(fileBase(r) + '.csv', lines.join('\n'), 'text/csv'); };
+$('btnGpx').onclick = () => { const r = AN.res && AN.res.A; if(!r) return; const c = r.ch, base = r.utc0 || r.created;
+  const pts = c.t.map((t, i) => `<trkpt lat="${c.lat[i].toFixed(7)}" lon="${c.lon[i].toFixed(7)}"><ele>${c.alt[i]}</ele><time>${new Date(base + t * 1000).toISOString()}</time></trkpt>`).join('\n');
+  download(fileBase(r) + '.gpx', `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Pylon" xmlns="http://www.topografix.com/GPX/1/1">\n<trk><name>${esc(fileBase(r))}</name><trkseg>\n${pts}\n</trkseg></trk></gpx>`, 'application/gpx+xml'); };
+$('btnBackup').onclick = () => download('pylon-backup-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify({ app:'pylon', version:1, settings:S, courses:COURSES, runs:RUNS.map(persistable) }), 'application/json');
+$('btnRestore').onclick = () => $('fileRestore').click();
+$('fileRestore').onchange = async e => { const f = e.target.files[0]; if(!f) return;
+  try{ const j = JSON.parse(await f.text()); if(j.app !== 'pylon') throw new Error('not a Pylon backup'); let added = 0;
+    Object.assign(COURSES, j.courses || {}); saveC();
+    for(const r of j.runs || []) if(!RUNS.find(x => x.id === r.id)){ derive(r); RUNS.push(r); await DB.put(r); added++; }
+    renderRuns(); toast(`Imported ${added} runs`); }catch(err){ toast('Import failed: ' + err.message); } e.target.value = ''; };
+$('btnWipe').onclick = async () => { if(Date.now() - delArm > 3000){ delArm = Date.now(); $('btnWipe').textContent = 'Tap again to delete everything'; setTimeout(() => $('btnWipe').textContent = 'Delete ALL runs', 3000); return; }
+  for(const r of RUNS) await DB.del(r.id); RUNS = []; SecCache.key = null; $('btnWipe').textContent = 'Delete ALL runs'; renderRuns(); toast('All runs deleted'); };
+
+/* ---------- setup ---------- */
+function syncSettingsUI(){
+  document.querySelectorAll('[data-k]').forEach(el => el.value = S[el.dataset.k]);
+  $('setEvent').value = S.event; $('eventList').innerHTML = events().map(e => `<option value="${esc(e)}">`).join('');
+  if(S.zeroLong || S.zeroLat) $('zeroInfo').textContent = `Current offsets: long ${(+S.zeroLong).toFixed(3)} g, lat ${(+S.zeroLat).toFixed(3)} g`;
+}
+document.querySelectorAll('[data-k]').forEach(el => el.onchange = () => { const k = el.dataset.k; S[k] = el.type === 'number' ? +el.value : el.value; saveS();
+  if(k === 'units'){ RUNS.forEach(derive); SecCache.key = null; } dirty = true; });
+$('setEvent').onchange = e => { const v = e.target.value.trim(); if(v){ S.event = v; saveS(); dirty = true; toast('Event: ' + v); } };
+$('btnZero').onclick = () => Zero.start();
+$('btnForget').onclick = () => { if(BLE.wanted) BLE.disconnect(); if(OBD.wanted || OBD.state !== 'off'){ OBD.wanted = false; OBD.stop(); }
+  delete S.raceboxId; delete S.raceboxName; delete S.obdDev; saveS(); toast('Saved devices forgotten. Connect again to pick new ones.'); };
+$('btnDemo').onclick = () => Demo.timer ? Demo.stop() : Demo.start();
+
+/* ---------- main loop ---------- */
+setInterval(() => { LIVE.hz = LIVE.hzCount; LIVE.hzCount = 0; dirty = true; if(LIVE.src === 'ble' && LIVE.hz === 0 && BLE.dev && BLE.dev.gatt.connected) $('sDot').className = 'dot warn'; }, 1000);
+function frame(){ if(dirty && curView === 'live'){ dirty = false; renderLive(); } requestAnimationFrame(frame); }
+window.addEventListener('resize', () => { dirty = true; if(curView === 'analyze') drawAnalyze(); });
+(async () => {
+  await DB.open();
+  RUNS = (await DB.all()).map(derive).sort((a, b) => a.created - b.created);
+  syncSettingsUI(); renderRuns(); requestAnimationFrame(frame);
+  if(NATIVE){
+    NB.App.addListener('backButton', () => { if(!$('modal').hidden){ closeModal(); window._modalCancel && window._modalCancel(); } else if(curView !== 'live') show('live'); else NB.App.minimizeApp(); });
+    NB.App.getInfo().then(i => { $('appVer').textContent = 'Version ' + i.version + '.'; }).catch(() => {});
+    // reconnect to remembered devices
+    if(S.raceboxId) BLE.connectNative(false);
+    if(S.obdDev) setTimeout(() => OBD.connectNative(false), 1500);
+  }
+})();
+</script>
+</body>
+</html>
