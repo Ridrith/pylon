@@ -44,7 +44,7 @@ jobs:
             cd android && chmod +x gradlew &&
             for attempt in 1 2 3; do
               # Maven Central sometimes rate-limits CI runners (HTTP 429); downloads that succeeded are cached, so retry
-              ./gradlew assembleRelease --no-daemon --stacktrace && break
+              ./gradlew assembleRelease bundleRelease --no-daemon --stacktrace && break
               [ "$attempt" = 3 ] && exit 1
               echo "::warning::Gradle attempt $attempt failed, retrying in 60s"; sleep 60
             done
@@ -57,14 +57,15 @@ jobs:
           HAS_KEY: ${{ secrets.PYLON_KEYSTORE_PASSWORD != '' }}
         run: |
           cp android/app/build/outputs/apk/release/app-release.apk pylon.apk
+          cp android/app/build/outputs/bundle/release/app-release.aab pylon-play-store.aab
           if [ "$HAS_KEY" = "true" ]; then
             SIGN="Signed with the Pylon release key, so it installs over earlier versions and keeps your runs."
           else
             SIGN="WARNING: built without the PYLON_KEYSTORE_PASSWORD secret, so it is signed with a throwaway key. Installing it over an existing Pylon will fail; export a backup first, uninstall, then install."
           fi
-          gh release create "build-${{ github.run_number }}" pylon.apk \
+          gh release create "build-${{ github.run_number }}" pylon.apk pylon-play-store.aab \
             --title "Pylon 1.0.${{ github.run_number }}" --latest \
-            --notes "Built from ${GITHUB_SHA::7}. ${SIGN} Download pylon.apk on your phone and open it to install."
+            --notes "Built from ${GITHUB_SHA::7}. ${SIGN} To install on a phone, download pylon.apk and open it. pylon-play-store.aab is the file to upload to Google Play Console."
 
       - name: Save failure log
         if: failure()

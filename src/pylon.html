@@ -8,190 +8,322 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Pylon — Autocross Telemetry</title>
 <style>
+/* Pylon — autocross telemetry.
+   Asphalt and chalk, cone orange only for live timing states, motorsport purple for bests.
+   One family (Archivo) at two widths: condensed for numbers, normal for words. */
+@font-face{font-family:'Archivo';src:url(data:font/woff2;base64,/*FONT_ARCHIVO*/) format('woff2');font-weight:100 900;font-stretch:62% 125%;font-display:block}
 :root{
-  --bg:#0b0d10; --panel:#14181d; --panel2:#1b2027; --line:#262d36; --text:#e9edf2; --dim:#8b96a3;
-  --amber:#ffb000; --blue:#5ab0ff; --green:#2fd27a; --red:#ff4d4d; --purple:#b56cff;
+  --bg:#1E2124; --surface:#272B2F; --surface2:#30353A; --line:#3A4046; --ink:#EEF0EE; --muted:#9AA1A8; --faint:#6E767E;
+  --cone:#FF5F1F; --cone-ink:#1E2124; --on-go:#0C2417; --go:#34C77B; --stop:#F0453A; --best:#A77BFF;
+  --chalk:#F4F5F2; --ring:#4B5259; --trace:#FF8A4C; --ref:#5B646D;
+  --radius-l:18px; --radius-m:12px; --radius-s:8px;
+  --cond:62%; --pad:16px;
+  --safe-t:max(env(safe-area-inset-top),var(--safe-area-inset-top,0px));
+  --safe-b:max(env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px));
+  color-scheme:dark;
 }
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
-  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums}
-body{display:flex;flex-direction:column;overscroll-behavior:none}
+:root[data-theme=day]{
+  --bg:#E6E7E3; --surface:#F6F6F3; --surface2:#ECEDE9; --line:#C9CCC6; --ink:#14171A; --muted:#545C63; --faint:#7D858B;
+  --cone:#E04E0B; --cone-ink:#FFFFFF; --on-go:#FFFFFF; --go:#13894F; --stop:#C92C22; --best:#6E44D8;
+  --chalk:#14171A; --ring:#BFC3BD; --trace:#E04E0B; --ref:#A3A9A3;
+  color-scheme:light;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink)}
+body{font:400 16px/1.45 'Archivo',system-ui,sans-serif;font-variant-numeric:tabular-nums;display:flex;flex-direction:column;overscroll-behavior:none;-webkit-font-smoothing:antialiased}
 button,select,input{font:inherit;color:inherit}
-button{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-weight:600;cursor:pointer}
-button:active{transform:scale(.98)}
-button.primary{background:var(--amber);color:#111;border-color:var(--amber)}
-button.danger{background:#3a1414;border-color:#6a2020;color:#ffb3b3}
-button.small{padding:8px 10px;font-size:13px;border-radius:8px}
-select,input[type=text],input[type=number]{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 10px;width:100%}
-#status{display:flex;gap:10px;align-items:center;padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top),var(--safe-area-inset-top,0px));
-  background:#07090b;border-bottom:1px solid var(--line);font-size:12px;color:var(--dim);white-space:nowrap;overflow-x:auto}
-#status b{color:var(--text);font-weight:600}
-#status .brand{font-weight:800;letter-spacing:.14em;color:var(--amber);margin-right:4px}
-.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#555;margin-right:5px;vertical-align:middle}
-.dot.on{background:var(--green)} .dot.warn{background:var(--amber)} .dot.off{background:var(--red)}
+:focus-visible{outline:2px solid var(--cone);outline-offset:2px}
+.num{font-stretch:var(--cond);font-weight:700;letter-spacing:-.01em}
+h2{font-size:20px;font-weight:700;margin:28px 4px 10px;letter-spacing:-.01em}
+h2:first-child{margin-top:4px}
+.sub{color:var(--muted);font-size:14px}
+small{font-size:13px;color:var(--muted)}
+
+/* buttons */
+.btn{appearance:none;border:1px solid var(--line);background:var(--surface);border-radius:var(--radius-m);min-height:48px;padding:10px 16px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:transform .08s,background .15s}
+.btn:active{transform:scale(.98)}
+.btn svg{width:20px;height:20px;flex:none}
+.btn.quiet{background:transparent}
+.btn.danger{color:var(--stop);border-color:color-mix(in srgb,var(--stop) 45%,var(--line))}
+.btn.small{min-height:40px;padding:8px 12px;font-size:15px}
+.btn[disabled]{opacity:.4}
+
+/* status chips */
+#status{display:flex;gap:6px;padding:8px 12px;padding-top:calc(8px + var(--safe-t));overflow-x:auto;scrollbar-width:none;background:var(--bg);border-bottom:1px solid var(--line)}
+#status::-webkit-scrollbar{display:none}
+.chip,.chip *{flex-shrink:0;min-width:auto}
+.chip{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;height:30px;padding:0 10px;border-radius:15px;background:var(--surface);font-size:13px;color:var(--muted)}
+#status{justify-content:space-between}
+@media (max-width:390px){ #status{gap:4px;padding-left:8px;padding-right:8px} .chip{padding:0 8px;gap:4px;font-size:12.5px} .chip .wide{display:none} }
+.chip b{color:var(--ink);font-weight:600}
+.chip svg{width:15px;height:15px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--faint);flex:none}
+.dot.on{background:var(--go)} .dot.warn{background:var(--cone)} .dot.off{background:var(--faint)}
+
 main{flex:1;overflow:hidden;position:relative}
-.view{position:absolute;inset:0;overflow-y:auto;padding:12px;padding-bottom:24px;display:none}
+.view{position:absolute;inset:0;overflow-y:auto;padding:var(--pad);padding-bottom:32px;display:none}
 .view.active{display:block}
-#tabs{display:flex;border-top:1px solid var(--line);background:#07090b;padding-bottom:max(env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px))}
-.native-only{display:none}body.native .native-only{display:block}body.native .web-only{display:none}
-#modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;z-index:8;padding:12px;padding-bottom:max(12px,var(--safe-area-inset-bottom,0px))}
-#modal[hidden]{display:none}
-#modal .sheet{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;width:100%;max-width:520px;max-height:80vh;overflow-y:auto}
-#modal .sheet h3{margin:0 0 6px;font-size:16px}
-#modal .sheet button{display:block;width:100%;text-align:left;margin-top:8px}
-#modal .sheet button small{display:block;font-weight:400;color:var(--dim);font-size:12px;margin-top:2px}
-#tabs button{flex:1;border:0;border-radius:0;background:transparent;color:var(--dim);padding:14px 0;font-size:13px;letter-spacing:.08em}
-#tabs button.active{color:var(--amber);box-shadow:inset 0 2px 0 var(--amber)}
-.lbl{font-size:11px;letter-spacing:.12em;color:var(--dim);text-transform:uppercase}
-.banner{text-align:center;font-size:13px;letter-spacing:.14em;font-weight:700;padding:8px;border-radius:8px;background:var(--panel);color:var(--dim)}
-.banner.armed{background:#3a2c00;color:var(--amber)} .banner.running{background:#0f3320;color:var(--green)}
-.banner.fin{background:#24133a;color:var(--purple)}
-.timer{text-align:center;font-size:clamp(56px,19vw,120px);font-weight:800;line-height:1.05;margin:6px 0 4px;letter-spacing:-.02em}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
-.tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
-.big{font-size:clamp(34px,11vw,64px);font-weight:800;line-height:1.1}
-.gain{color:var(--green)} .loss{color:var(--red)} .best{color:var(--purple)}
-canvas{display:block;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:12px;touch-action:none}
-#gg,#livemap{aspect-ratio:1/1}
-.gvals{display:flex;justify-content:space-around;margin-top:8px;font-size:13px;color:var(--dim)}
-.gvals b{color:var(--text);font-size:18px;margin-left:4px}
-.controls{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:10px;margin-top:12px}
-.obdstrip{margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;transition:background .1s}
-.obdstrip.shift{background:#5a0f0f;border-color:var(--red)}
-.shiftbar{height:10px;border-radius:5px;background:var(--panel2);overflow:hidden;margin-bottom:8px}
-.shiftbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--green) 0 60%,var(--amber) 60% 85%,var(--red) 85%);background-size:var(--sw,100%) 100%}
-.obdgrid{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;gap:8px}
-.obdgrid b{display:block;font-size:clamp(20px,6vw,30px);font-weight:800;line-height:1.15}
-.obdgrid .bar{height:5px;background:var(--panel2);border-radius:3px;margin-top:3px;overflow:hidden}
-.obdgrid .bar i{display:block;height:100%;width:0;background:var(--green)}
-.controls button{padding:18px 10px;font-size:17px}
-#btnArm.armed{background:#3a2c00;color:var(--amber);border-color:var(--amber)}
-#btnArm.running{background:var(--red);border-color:var(--red);color:#fff}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
-.card h3{margin:0 0 8px;font-size:13px;letter-spacing:.12em;color:var(--dim);text-transform:uppercase}
-.runrow{display:flex;align-items:center;gap:10px;padding:12px;border-radius:10px;background:var(--panel);border:1px solid var(--line);margin-bottom:8px;cursor:pointer}
-.runrow .n{color:var(--dim);width:30px;font-size:13px}
-.runrow .t{font-size:24px;font-weight:800;min-width:110px}
-.runrow .d{font-size:14px;min-width:56px}
-.runrow .m{flex:1;text-align:right;font-size:12px;color:var(--dim)}
-.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.row > *{flex:1}
-.field{margin-bottom:12px}
-.field label{display:block;font-size:12px;color:var(--dim);margin-bottom:5px}
-.hint{font-size:12px;color:var(--dim);line-height:1.45}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.stats div{background:var(--panel2);border-radius:8px;padding:8px}
-.stats b{display:block;font-size:18px}
-.charts canvas{height:130px;margin-top:8px}
+
+/* tab bar */
+#tabs{display:flex;background:var(--surface);border-top:1px solid var(--line);padding-bottom:var(--safe-b)}
+#tabs button{flex:1;border:0;background:transparent;color:var(--muted);padding:8px 0 10px;font-size:12px;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer}
+#tabs svg{width:24px;height:24px}
+#tabs button.active{color:var(--ink)}
+#tabs button.active .ti{background:color-mix(in srgb,var(--cone) 22%,transparent);color:var(--cone)}
+.ti{display:grid;place-items:center;width:56px;height:30px;border-radius:15px;transition:background .2s}
+
+/* ---------- live ---------- */
+#v-live.active{display:flex;flex-direction:column;gap:14px;padding-bottom:16px}
+#v-live > *{flex-shrink:0}
+.lights{position:relative;height:44px;border-radius:var(--radius-m);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;background:var(--surface);color:var(--muted);overflow:hidden;transition:background .2s,color .2s}
+.lights span{position:relative;padding:2px 12px;border-radius:6px}
+.lights.armed{background:var(--cone);color:var(--cone-ink);animation:breathe 1.6s ease-in-out infinite}
+.lights.running{background:var(--go);color:var(--on-go)}
+.lights.fin{background:repeating-conic-gradient(var(--ink) 0 25%,var(--bg) 0 50%) 0 0/22px 22px;color:var(--ink)}
+.lights.fin span{background:var(--bg)}
+.lights.fin.best span{color:var(--best)}
+@keyframes breathe{50%{filter:brightness(1.15)}}
+@media (prefers-reduced-motion:reduce){.lights.armed{animation:none}}
+.ctx{display:flex;justify-content:space-between;align-items:baseline;padding:0 4px;color:var(--muted);font-size:15px}
+.ctx b{color:var(--ink);font-weight:600}
+.timerbox{text-align:center}
+.timer{font-stretch:var(--cond);font-weight:800;font-size:clamp(88px,30vw,190px);line-height:.92;letter-spacing:-.025em;margin:2px 0 0}
+.timer.best{color:var(--best)}
+.deltabar{position:relative;height:10px;border-radius:5px;background:var(--surface);margin:10px 8px 0;overflow:hidden}
+.deltabar i{position:absolute;top:0;bottom:0;width:0;transition:width .15s}
+.deltabar .neg{right:50%;background:var(--go);border-radius:5px 0 0 5px}
+.deltabar .pos{left:50%;background:var(--stop);border-radius:0 5px 5px 0}
+.deltabar::after{content:'';position:absolute;left:50%;top:-2px;bottom:-2px;width:2px;margin-left:-1px;background:var(--ink);opacity:.5}
+.readouts{display:grid;grid-template-columns:1fr 1fr;border-radius:var(--radius-l);background:var(--surface);overflow:hidden}
+.ro{padding:12px 16px 14px}
+.ro + .ro{border-left:1px solid var(--line)}
+.ro b{display:block;font-stretch:var(--cond);font-weight:800;font-size:clamp(46px,15vw,84px);line-height:1}
+.ro span{color:var(--muted);font-size:14px}
+.gain{color:var(--go)} .loss{color:var(--stop)} .best{color:var(--best)}
+.engine{background:var(--surface);border-radius:var(--radius-l);padding:12px 16px 14px;transition:background .1s}
+.engine.shift{background:var(--stop)}
+.engine.shift *{color:#fff!important}
+.shiftbar{height:8px;border-radius:4px;background:var(--surface2);overflow:hidden;margin-bottom:10px}
+.shiftbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--go) 0 62%,var(--cone) 62% 86%,var(--stop) 86%);background-size:var(--sw,100%) 100%}
+.egrid{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;gap:8px}
+.egrid b{display:block;font-stretch:var(--cond);font-weight:700;font-size:clamp(24px,7.4vw,36px);line-height:1.05}
+.egrid span{font-size:13px;color:var(--muted)}
+.egrid .bar{height:4px;border-radius:2px;background:var(--surface2);margin-top:4px;overflow:hidden}
+.egrid .bar i{display:block;height:100%;width:0;background:var(--go)}
+.instruments{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.instruments canvas{aspect-ratio:1/1}
+canvas{display:block;width:100%;background:var(--surface);border-radius:var(--radius-l);touch-action:none}
+.gvals{display:flex;justify-content:space-between;padding:0 6px;color:var(--muted);font-size:14px}
+.gvals b{color:var(--ink);font-stretch:var(--cond);font-weight:700;font-size:24px;margin-left:6px}
+.controls{display:grid;grid-template-columns:1fr 1fr 1.25fr;gap:8px;margin:auto calc(-1 * var(--pad)) -16px;position:sticky;bottom:-16px;padding:10px var(--pad) 12px;background:var(--bg);border-top:1px solid var(--line)}
+.controls .btn{min-height:60px;padding:8px;font-size:15px;line-height:1.15;flex-direction:column;gap:2px}
+.controls .btn small{font-size:12px;font-weight:500}
+.arm{background:var(--ink);color:var(--bg);border-color:var(--ink);font-size:20px!important;font-weight:800!important}
+.arm.armed{background:var(--cone);border-color:var(--cone);color:var(--cone-ink)}
+.arm.running{background:var(--stop);border-color:var(--stop);color:#fff}
+.btn.linked{border-color:color-mix(in srgb,var(--go) 60%,var(--line))}
+.btn.linked small{color:var(--go)}
+
+/* ---------- runs ---------- */
+.runs-head{display:flex;gap:10px;align-items:center;margin-bottom:6px}
+.runs-head select{flex:1}
+.summary{display:flex;gap:18px;padding:8px 4px 14px;color:var(--muted);font-size:14px}
+.summary b{display:block;color:var(--ink);font-stretch:var(--cond);font-weight:700;font-size:30px;line-height:1.1}
+.summary .best b{color:var(--best)}
+.slip{display:grid;grid-template-columns:34px 1fr auto;gap:2px 10px;align-items:center;padding:12px 14px;background:var(--surface);border-radius:var(--radius-m);margin-bottom:8px}
+.slip .n{grid-row:span 2;font-stretch:var(--cond);font-weight:700;font-size:22px;color:var(--faint);text-align:center}
+.slip .t{font-stretch:var(--cond);font-weight:800;font-size:34px;line-height:1;cursor:pointer}
+.slip.is-best .t{color:var(--best)}
+.slip.is-dnf .t{color:var(--faint);text-decoration:line-through}
+.slip .d{text-align:right;font-weight:600;font-size:15px;cursor:pointer}
+.slip .meta{font-size:13px;color:var(--muted);cursor:pointer}
+.slip .pen{grid-column:3;display:flex;align-items:center;gap:4px;justify-self:end}
+.pen button{width:34px;height:34px;border-radius:17px;border:1px solid var(--line);background:transparent;font-weight:700;cursor:pointer;display:grid;place-items:center}
+.pen svg{width:18px;height:18px}
+.pen .c{min-width:24px;text-align:center;font-weight:700}
+.pen .dnf{width:auto;padding:0 10px;font-size:13px}
+.pen .dnf.on{background:var(--stop);color:#fff;border-color:var(--stop)}
+.cone-ic{color:var(--cone)}
+
+/* ---------- analyze ---------- */
+.pickers{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pickers label{font-size:13px;color:var(--muted)}
+select,input[type=text],input[type=number]{width:100%;min-height:46px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-m);padding:10px 12px;font-size:16px;margin-top:4px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border-radius:var(--radius-m);overflow:hidden;margin-top:12px}
+.stats div{background:var(--surface);padding:10px 12px}
+.stats span{font-size:13px;color:var(--muted)}
+.stats b span{font-size:inherit;color:inherit}
+.stats b .gain{color:var(--go)} .stats b .loss{color:var(--stop)}
+.stats b{display:block;font-stretch:var(--cond);font-weight:700;font-size:24px;line-height:1.15}
+.seg{display:inline-flex;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-m);padding:3px;gap:2px}
+.seg button{border:0;background:transparent;border-radius:9px;min-height:36px;padding:6px 12px;font-size:14px;font-weight:600;color:var(--muted);cursor:pointer}
+.seg button.on{background:var(--ink);color:var(--bg)}
+.seg button[disabled]{opacity:.35}
+.maphead{display:flex;justify-content:space-between;align-items:center;margin:24px 4px 10px;gap:10px}
+.maphead h2{margin:0}
 #amap{aspect-ratio:1/1}
-.readout{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;font-size:12px;color:var(--dim);margin-top:8px}
-.readout b{color:var(--text);font-size:15px;display:block}
-.legend{font-size:12px;color:var(--dim);margin-top:6px}
-.legend i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin:0 4px 0 10px}
-table{width:100%;border-collapse:collapse;font-size:13px}
-th,td{padding:6px 4px;text-align:right;border-bottom:1px solid var(--line)}
-th:first-child,td:first-child{text-align:left}
-th{color:var(--dim);font-weight:600;font-size:11px;letter-spacing:.08em}
-td.sb{color:var(--purple);font-weight:700}
-.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
-.seg button{flex:1;border:0;border-radius:0;padding:8px;font-size:13px;background:var(--panel2);color:var(--dim)}
-.seg button.on{background:var(--amber);color:#111}
-#toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:#222a33;border:1px solid var(--line);
-  padding:10px 14px;border-radius:10px;font-size:14px;max-width:90vw;opacity:0;pointer-events:none;transition:opacity .25s;z-index:9}
-#toast.show{opacity:1}
-.empty{color:var(--dim);text-align:center;padding:40px 10px;line-height:1.6}
+.legend{font-size:13px;color:var(--muted);margin:8px 4px 0}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin:0 5px 0 10px}
+.legend i:first-child{margin-left:0}
+input[type=range]{width:100%;margin:14px 0 4px;accent-color:var(--cone);height:32px}
+.readout{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 10px;font-size:13px;color:var(--muted);padding:0 4px}
+.readout b{display:block;color:var(--ink);font-stretch:var(--cond);font-weight:700;font-size:20px}
+.charts canvas{height:136px;margin-top:8px}
+table{width:100%;border-collapse:collapse;font-size:15px;background:var(--surface);border-radius:var(--radius-m);overflow:hidden}
+th,td{padding:9px 8px;text-align:right;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left;padding-left:12px}
+th:last-child,td:last-child{padding-right:12px}
+tr:last-child td{border-bottom:0}
+th{color:var(--muted);font-weight:600;font-size:13px}
+td.sb{color:var(--best);font-weight:700}
+.note{font-size:14px;color:var(--muted);margin:8px 4px 0;line-height:1.5}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.btnrow .btn{flex:1 1 140px}
+
+/* ---------- settings ---------- */
+.list{background:var(--surface);border-radius:var(--radius-l);overflow:hidden}
+.item{display:flex;align-items:center;gap:12px;padding:12px 16px;min-height:60px;border-bottom:1px solid var(--line)}
+.item:last-child{border-bottom:0}
+.item > span{flex:1}
+.item > span small{display:block;line-height:1.35;margin-top:2px}
+.item select,.item input{width:auto;max-width:52%;margin:0}
+.item input[type=number]{width:96px}
+.item.stack{flex-direction:column;align-items:stretch}
+.item.stack input,.item.stack select{max-width:none;width:100%}
+.prose{font-size:15px;color:var(--muted);line-height:1.55;padding:2px 4px}
+.prose b{color:var(--ink);font-weight:600}
+.native-only{display:none!important}
+body.native .native-only{display:revert!important}
+body.native .web-only{display:none!important}
+
+/* sheets, toast */
+#modal{position:fixed;inset:0;background:rgba(10,12,14,.55);display:flex;align-items:flex-end;justify-content:center;z-index:8;padding:12px;padding-bottom:calc(12px + var(--safe-b))}
+#modal[hidden]{display:none}
+.sheet{background:var(--bg);border-radius:22px;padding:20px;width:100%;max-width:520px;max-height:86vh;overflow-y:auto;box-shadow:0 -6px 40px rgba(0,0,0,.35);animation:rise .22s ease-out}
+@keyframes rise{from{transform:translateY(24px);opacity:0}}
+@media (prefers-reduced-motion:reduce){.sheet{animation:none}}
+.sheet h3{margin:0 0 6px;font-size:22px;font-weight:700;letter-spacing:-.01em}
+.sheet .opt{display:block;width:100%;text-align:left;margin-top:8px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-m);padding:12px 14px;min-height:56px;font-weight:600;cursor:pointer}
+.sheet .opt small{display:block;font-weight:400;margin-top:2px}
+.steps{list-style:none;padding:0;margin:14px 0 6px;counter-reset:s}
+.steps li{counter-increment:s;display:grid;grid-template-columns:34px 1fr;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.steps li:last-child{border-bottom:0}
+.steps li::before{content:counter(s);width:30px;height:30px;border-radius:15px;background:var(--surface);display:grid;place-items:center;font-weight:700}
+.steps b{display:block}
+.hero-cone{width:64px;height:64px;margin-bottom:10px}
+#toast{position:fixed;left:50%;bottom:calc(90px + var(--safe-b));transform:translate(-50%,8px);background:var(--ink);color:var(--bg);padding:11px 16px;border-radius:var(--radius-m);font-size:15px;font-weight:500;max-width:min(92vw,480px);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:9}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+.empty{color:var(--muted);text-align:center;padding:56px 24px;line-height:1.55}
+.empty svg{width:56px;height:56px;margin-bottom:8px;color:var(--faint)}
+.empty .btn{margin-top:16px}
+
 @media (orientation:landscape) and (min-width:700px){
-  #v-live.active{display:grid;grid-template-columns:1.1fr 1fr;gap:12px;align-content:start}
-  #v-live .left{grid-column:1} #v-live .right{grid-column:2}
-  .timer{font-size:clamp(60px,11vw,140px)}
+  #v-live.active{display:grid;grid-template-columns:1.15fr 1fr;grid-template-rows:auto auto auto 1fr auto;column-gap:16px;row-gap:10px;align-content:start}
+  #v-live .col-a{grid-column:1} #v-live .col-b{grid-column:2;grid-row:1 / span 5}
+  .timer{font-size:clamp(80px,16vw,170px)}
+  .controls{grid-column:1}
 }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-live" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M9.5 2.5h5M19 6.5l-1.5 1.5"/></symbol>
+    <symbol id="i-runs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h12l-2.5 4L17 12H5"/></symbol>
+    <symbol id="i-analyze" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18"/><path d="M4 16l4.5-6 4 3.5L20 5"/></symbol>
+    <symbol id="i-setup" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+    <symbol id="i-bt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10-5 4V3l5 4L7 17"/></symbol>
+    <symbol id="i-gps" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
+    <symbol id="i-engine" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/></symbol>
+    <symbol id="i-batt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 10.5v3" stroke-linecap="round"/></symbol>
+    <symbol id="i-cone" viewBox="0 0 24 24"><path d="M10.6 3h2.8l5.1 15H5.5z" fill="currentColor"/><path d="M8.6 9.2h6.8l.9 2.6H7.7zM6.8 14.4h10.4l.7 2H6.1z" fill="var(--bg)" opacity=".9"/><rect x="3" y="18" width="18" height="2.6" rx="1" fill="currentColor"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7.5 7.5L12 3l4.5 4.5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 21V4h14v9H4"/><path d="M8 4v9M12 4v9M16 4v9M4 8.5h14" stroke-width="1.4"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14"/></symbol>
+  </defs>
+</svg>
+
 <header id="status">
-  <span class="brand">PYLON</span>
-  <span><span class="dot off" id="sDot"></span><b id="sDev">Not connected</b></span>
-  <span>GPS <b id="sFix">—</b></span>
-  <span><b id="sHz">0</b> Hz</span>
-  <span><span class="dot off" id="oDot"></span>OBD <b id="sObd">off</b></span>
-  <span>Batt <b id="sBat">—</b></span>
-  <span>Event <b id="sEvent">—</b></span>
+  <span class="chip"><span class="dot off" id="sDot"></span><b id="sDev">No RaceBox</b><span id="sHzWrap" hidden><span id="sHz">0</span> Hz</span></span>
+  <span class="chip"><svg><use href="#i-gps"/></svg><b id="sFix">No GPS</b><span id="sAcc" class="wide"></span></span>
+  <span class="chip"><span class="dot off" id="oDot"></span>OBD <b id="sObd">off</b></span>
+  <span class="chip"><svg><use href="#i-batt"/></svg><b id="sBat">—</b></span>
 </header>
 
 <main>
 <!-- LIVE -->
 <section id="v-live" class="view active">
-  <div class="left">
-    <div class="banner" id="banner">NOT CONNECTED</div>
+  <div class="lights col-a" id="banner"><span id="bannerTxt">Not connected</span></div>
+  <div class="ctx col-a"><b id="sEvent">Practice</b><span id="ctxRun"></span></div>
+  <div class="timerbox col-a">
+    <div class="deltabar" aria-hidden="true"><i class="neg" id="dbarNeg"></i><i class="pos" id="dbarPos"></i></div>
     <div class="timer" id="timer">0.000</div>
-    <div class="grid2">
-      <div class="tile"><div class="lbl">Delta vs best</div><div class="big" id="delta">—</div></div>
-      <div class="tile"><div class="lbl">Speed <span id="spdUnit">mph</span></div><div class="big" id="speed">0</div></div>
+  </div>
+  <div class="col-a" style="display:flex;flex-direction:column;gap:12px">
+    <div class="readouts">
+      <div class="ro"><b id="delta">—</b><span>vs your best</span></div>
+      <div class="ro"><b id="speed">0</b><span id="spdUnit">mph</span></div>
     </div>
-    <div class="obdstrip" id="obdLive" hidden>
+    <div class="engine" id="obdLive" hidden>
       <div class="shiftbar"><i id="oShift"></i></div>
-      <div class="obdgrid">
-        <div><span class="lbl">RPM</span><b id="oRpm">—</b></div>
-        <div><span class="lbl">Throttle</span><b id="oThr">—</b><div class="bar"><i id="oThrBar"></i></div></div>
-        <div><span class="lbl">Coolant</span><b id="oClt">—</b></div>
-        <div><span class="lbl" id="oXl">Intake</span><b id="oX">—</b></div>
+      <div class="egrid">
+        <div><b id="oRpm">—</b><span>RPM</span></div>
+        <div><b id="oThr">—</b><span>Throttle</span><div class="bar"><i id="oThrBar"></i></div></div>
+        <div><b id="oClt">—</b><span>Coolant</span></div>
+        <div><b id="oX">—</b><span id="oXl">Intake</span></div>
       </div>
     </div>
-    <div class="controls">
-      <button id="btnConnect">Connect RaceBox</button>
-      <button id="btnObd">Connect OBD</button>
-      <button id="btnArm" class="primary">ARM</button>
-    </div>
   </div>
-  <div class="right">
-    <div class="grid2">
-      <canvas id="gg"></canvas>
-      <canvas id="livemap"></canvas>
+  <div class="col-b" style="display:flex;flex-direction:column;gap:10px">
+    <div class="instruments">
+      <canvas id="gg" aria-label="G-force circle"></canvas>
+      <canvas id="livemap" aria-label="Live track map"></canvas>
     </div>
-    <div class="gvals"><span>LAT<b id="latg">0.00</b></span><span>LONG<b id="longg">0.00</b></span><span>PEAK<b id="peakg">0.00</b></span></div>
+    <div class="gvals"><span>Lateral<b id="latg">0.00</b></span><span>Long<b id="longg">0.00</b></span><span>Peak<b id="peakg">0.00</b></span></div>
+  </div>
+  <div class="controls col-a">
+    <button class="btn" id="btnConnect"><svg><use href="#i-bt"/></svg><span id="btnConnectTxt">Connect RaceBox</span></button>
+    <button class="btn" id="btnObd"><svg><use href="#i-engine"/></svg><span id="btnObdTxt">Connect OBD</span></button>
+    <button class="btn arm" id="btnArm">Arm</button>
   </div>
 </section>
 
 <!-- RUNS -->
 <section id="v-runs" class="view">
-  <div class="card">
-    <div class="row"><select id="runsEvent"></select></div>
-  </div>
+  <div class="runs-head"><select id="runsEvent" aria-label="Event"></select></div>
+  <div class="summary" id="runSummary"></div>
   <div id="runList"></div>
-  <div class="card">
-    <h3>Backup</h3>
-    <div class="row">
-      <button class="small" id="btnBackup">Export all (JSON)</button>
-      <button class="small" id="btnRestore">Import backup</button>
-    </div>
-    <input type="file" id="fileRestore" accept=".json,application/json" hidden>
+  <h2>Backup</h2>
+  <p class="prose">Save every run and timing line to one file, or restore from one. Use this to move runs between phones.</p>
+  <div class="btnrow">
+    <button class="btn" id="btnBackup"><svg><use href="#i-share"/></svg>Export backup</button>
+    <button class="btn" id="btnRestore">Restore backup</button>
   </div>
+  <input type="file" id="fileRestore" accept=".json,application/json" hidden>
 </section>
 
 <!-- ANALYZE -->
 <section id="v-analyze" class="view">
-  <div id="anEmpty" class="empty">No runs yet.<br>Record a run (or try Demo mode in Setup) and it will show up here.</div>
+  <div id="anEmpty" class="empty"><svg><use href="#i-analyze"/></svg><br>No runs to look at yet.<br>Record a run, or try the demo from Settings.</div>
   <div id="anBody" hidden>
-    <div class="card">
-      <div class="row">
-        <div><div class="lbl">Run</div><select id="anA"></select></div>
-        <div><div class="lbl">Compare to</div><select id="anB"></select></div>
-      </div>
-      <div class="stats" id="anStats" style="margin-top:10px"></div>
+    <div class="pickers">
+      <label>Run<select id="anA"></select></label>
+      <label>Compare with<select id="anB"></select></label>
     </div>
-    <div class="card">
-      <div class="row" style="margin-bottom:8px">
-        <h3 style="margin:0;flex:0 0 auto">Track</h3>
-        <div class="seg" id="mapMode"><button data-m="speed" class="on">Speed</button><button data-m="gain">Gain / loss</button></div>
-      </div>
-      <canvas id="amap"></canvas>
-      <div class="legend" id="mapLegend"></div>
-      <input type="range" id="scrub" min="0" max="1000" value="0" style="width:100%;margin-top:10px">
-      <div class="readout" id="readout"></div>
+    <div class="stats" id="anStats"></div>
+    <div class="maphead">
+      <h2>Track</h2>
+      <div class="seg" id="mapMode"><button data-m="speed" class="on">Speed</button><button data-m="gain">Gain and loss</button></div>
     </div>
-    <div class="card charts">
-      <h3>Channels <span style="text-transform:none;letter-spacing:0">(vs distance)</span></h3>
-      <div class="legend"><i style="background:var(--amber)"></i>Run<i style="background:var(--blue)"></i>Compare</div>
+    <canvas id="amap" aria-label="Track map"></canvas>
+    <div class="legend" id="mapLegend"></div>
+    <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Position along the run">
+    <div class="readout" id="readout"></div>
+    <div class="charts">
+      <h2>Channels</h2>
+      <div class="legend"><i style="background:var(--trace)"></i>This run<i style="background:var(--ref)"></i>Compare run</div>
       <canvas id="cSpeed"></canvas>
       <canvas id="cDelta"></canvas>
       <canvas id="cLat"></canvas>
@@ -199,110 +331,96 @@ td.sb{color:var(--purple);font-weight:700}
       <canvas id="cRpm" hidden></canvas>
       <canvas id="cThr" hidden></canvas>
     </div>
-    <div class="card">
-      <h3>Sectors — <span id="secEvent"></span></h3>
-      <div id="secTable"></div>
-      <div class="hint" style="margin-top:6px">Sectors split the event's best run into equal distances. Purple = best sector of the day. The last row adds the best sectors together.</div>
+    <h2>Sectors in <span id="secEvent"></span></h2>
+    <div id="secTable"></div>
+    <p class="note">The best run is split into equal distances. Purple marks the quickest time anyone set in each sector; the last row adds those together.</p>
+    <h2>Timing lines</h2>
+    <p class="prose">Drag the slider to the start or finish cones and set the line there. Every run in this event is re-timed from its recorded data.</p>
+    <div class="btnrow">
+      <button class="btn" id="btnSetStart">Set start here</button>
+      <button class="btn" id="btnSetFinish">Set finish here</button>
+      <button class="btn quiet" id="btnClearLines">Clear lines</button>
     </div>
-    <div class="card">
-      <h3>Timing lines</h3>
-      <div class="hint" style="margin-bottom:8px">Move the scrubber to the start or finish cones, then set the line there. Every run in this event gets re-timed from its recorded data.</div>
-      <div class="row">
-        <button class="small" id="btnSetStart">Set START here</button>
-        <button class="small" id="btnSetFinish">Set FINISH here</button>
-        <button class="small" id="btnClearLines">Clear lines</button>
-      </div>
-      <div class="hint" id="lineInfo" style="margin-top:8px"></div>
-    </div>
-    <div class="card">
-      <h3>This run</h3>
-      <div class="field"><label>Name / notes</label><input type="text" id="anName" placeholder="e.g. tire pressures 32/30, later turn-in at the sweeper"></div>
-      <div class="row">
-        <button class="small" id="btnCsv">Export CSV</button>
-        <button class="small" id="btnGpx">Export GPX</button>
-        <button class="small danger" id="btnDel">Delete run</button>
-      </div>
+    <p class="note" id="lineInfo"></p>
+    <h2>This run</h2>
+    <label class="sub">Notes<input type="text" id="anName" placeholder="Tire pressures, setup changes, what you tried"></label>
+    <div class="btnrow">
+      <button class="btn" id="btnCsv"><svg><use href="#i-share"/></svg>Export CSV</button>
+      <button class="btn" id="btnGpx"><svg><use href="#i-share"/></svg>Export GPX</button>
+      <button class="btn danger" id="btnDel"><svg><use href="#i-trash"/></svg><span>Delete run</span></button>
     </div>
   </div>
 </section>
 
-<!-- SETUP -->
+<!-- SETTINGS -->
 <section id="v-setup" class="view">
-  <div class="card">
-    <h3>Session</h3>
-    <div class="field"><label>Event name (runs and timing lines are grouped by event)</label>
-      <input type="text" id="setEvent" list="eventList"><datalist id="eventList"></datalist></div>
-    <div class="field"><label>Timing mode</label>
-      <select data-k="mode"><option value="auto">Autocross / hill climb (separate start and finish)</option><option value="lap">Lap (one start/finish line, laps saved as runs)</option></select></div>
-    <div class="field"><label>After a run finishes</label>
-      <select data-k="rearm"><option value="0">Go idle (tap ARM before the next run)</option><option value="1">Re-arm automatically</option></select></div>
+  <h2>Session</h2>
+  <div class="list">
+    <div class="item stack"><span>Event<small>Runs, bests and timing lines are kept per event.</small></span><input type="text" id="setEvent" list="eventList" autocomplete="off"><datalist id="eventList"></datalist></div>
+    <div class="item"><span>Timing<small>Lap mode uses one line and saves each lap as a run.</small></span>
+      <select data-k="mode"><option value="auto">Autocross</option><option value="lap">Laps</option></select></div>
+    <div class="item"><span>After the finish</span><select data-k="rearm"><option value="0">Wait for Arm</option><option value="1">Arm again</option></select></div>
+    <div class="item"><span>Cone penalty<small>Seconds added per cone.</small></span><input type="number" data-k="coneSec" step="0.5" min="0"></div>
   </div>
-  <div class="card">
-    <h3>Start &amp; finish triggers</h3>
-    <div class="hint" style="margin-bottom:10px">With timing lines set (Analyze tab), runs start and finish when you cross them. Without lines, a run starts at launch and ends when you come to a stop, and the time is marked approximate (~).</div>
-    <div class="row">
-      <div class="field"><label>Launch speed (start)</label><input type="number" data-k="startSpd" step="0.5" min="1"></div>
-      <div class="field"><label>Stop speed (finish)</label><input type="number" data-k="stopSpd" step="0.5" min="1"></div>
-    </div>
-    <div class="row">
-      <div class="field"><label>Line width (m)</label><input type="number" data-k="lineW" step="1" min="4"></div>
-      <div class="field"><label>Sectors</label><input type="number" data-k="sectors" step="1" min="2" max="10"></div>
-    </div>
+
+  <h2>Starting and finishing</h2>
+  <p class="prose">With timing lines set (Analyze tab), runs start and finish when you cross them. Without lines, a run starts at launch and ends when you stop, and its time is shown with a ~ as approximate.</p>
+  <div class="list" style="margin-top:10px">
+    <div class="item"><span>Launch speed<small>Starts the timer without a start line.</small></span><input type="number" data-k="startSpd" step="0.5" min="1"></div>
+    <div class="item"><span>Stop speed<small>Ends the run without a finish line.</small></span><input type="number" data-k="stopSpd" step="0.5" min="1"></div>
+    <div class="item"><span>Line width<small>Metres either side of the cones.</small></span><input type="number" data-k="lineW" step="1" min="4"></div>
+    <div class="item"><span>Sectors</span><input type="number" data-k="sectors" step="1" min="2" max="10"></div>
   </div>
-  <div class="card">
-    <h3>Display</h3>
-    <div class="row">
-      <div class="field"><label>Units</label><select data-k="units"><option value="mph">mph / feet</option><option value="kmh">km/h / metres</option></select></div>
-      <div class="field"><label>Spoken result</label><select data-k="voice"><option value="1">On</option><option value="0">Off</option></select></div>
-    </div>
+
+  <h2>Display</h2>
+  <div class="list">
+    <div class="item"><span>Theme<small>Day is easier to read in bright sun.</small></span><div class="seg" data-seg="theme"><button data-v="auto">Auto</button><button data-v="night">Night</button><button data-v="day">Day</button></div></div>
+    <div class="item"><span>Units</span><div class="seg" data-seg="units"><button data-v="mph">mph</button><button data-v="kmh">km/h</button></div></div>
+    <div class="item"><span>Read times aloud</span><div class="seg" data-seg="voice"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
+    <div class="item"><span>Shift light<small>RPM where the engine panel flashes.</small></span><input type="number" data-k="shiftRpm" step="100" min="1000"></div>
   </div>
-  <div class="card">
-    <h3>RaceBox mounting</h3>
-    <div class="hint" style="margin-bottom:10px">Mount the RaceBox flat with its arrow pointing forward. Then check on the Live screen: brake gently and the dot on the G circle should drop; turn right and the dot should move right (it shows the car's acceleration, the opposite of the push you feel). If either is backwards, change the axes below.</div>
-    <div class="row">
-      <div class="field"><label>Forward axis</label><select data-k="longAxis"><option>+x</option><option>-x</option><option>+y</option><option>-y</option></select></div>
-      <div class="field"><label>Rightward axis</label><select data-k="latAxis"><option>+y</option><option>-y</option><option>+x</option><option>-x</option></select></div>
-    </div>
-    <button class="small" id="btnZero">Zero G (car stopped, on level ground)</button>
-    <div class="hint" id="zeroInfo" style="margin-top:6px"></div>
+
+  <h2>RaceBox mounting</h2>
+  <p class="prose">Mount the RaceBox flat with its arrow pointing forward. On the Live screen, braking should move the dot down and a right turn should move it right. If either is backwards, change the axes here.</p>
+  <div class="list" style="margin-top:10px">
+    <div class="item"><span>Forward axis</span><select data-k="longAxis"><option>+x</option><option>-x</option><option>+y</option><option>-y</option></select></div>
+    <div class="item"><span>Rightward axis</span><select data-k="latAxis"><option>+y</option><option>-y</option><option>+x</option><option>-x</option></select></div>
+    <div class="item"><span>Zero G<small id="zeroInfo">With the car stopped on level ground.</small></span><button class="btn small" id="btnZero">Zero now</button></div>
   </div>
-  <div class="card">
-    <h3>OBD-II adapter</h3>
-    <div class="hint native-only" style="margin-bottom:10px">Pylon reads engine data from ELM327-type adapters over <b style="color:var(--text)">Bluetooth LE</b> (OBDLink CX, Vgate iCar Pro BLE / 2S, Veepeak OBDCheck BLE, vLinker BLE) or <b style="color:var(--text)">classic Bluetooth</b> (OBDLink MX+ / LX, Veepeak, most ELM327 clones). For a classic adapter, pair it once in Android's Bluetooth settings first (the PIN is usually 1234 or 0000). Plug it in, turn the ignition on, then connect. Pylon remembers the adapter and reconnects to it automatically.</div>
-    <div class="hint web-only" style="margin-bottom:10px">Pylon reads engine data from a <b style="color:var(--text)">Bluetooth LE</b> ELM327-type adapter (for example OBDLink CX, Vgate iCar Pro BLE / 2S, Veepeak OBDCheck BLE, vLinker MC+/FD+ BLE). Adapters that only use classic Bluetooth, such as the OBDLink MX+ and most cheap ELM327 clones, can't be reached from a browser. Plug the adapter in, turn the ignition on, then connect. In the picker, choose the adapter's name (often "OBDII", "OBDLink CX", "IOS-Vlink", "VEEPEAK" or "vLinker").</div>
-    <div class="row" style="margin-bottom:10px">
-      <button class="small" id="btnObd2">Connect OBD adapter</button>
-      <div class="field" style="margin:0"><label>Shift light (RPM)</label><input type="number" data-k="shiftRpm" step="100" min="1000"></div>
-    </div>
-    <div class="hint" id="obdInfo">Not connected.</div>
+
+  <h2>OBD-II adapter</h2>
+  <p class="prose native-only">Pylon reads engine data from ELM327-type adapters over <b>Bluetooth LE</b> (OBDLink CX, Vgate iCar Pro BLE and 2S, Veepeak BLE, vLinker BLE) or <b>classic Bluetooth</b> (OBDLink MX+ and LX, most ELM327 clones). Pair a classic adapter once in Android's Bluetooth settings first; the PIN is usually 1234. Pylon remembers the adapter and reconnects on its own.</p>
+  <p class="prose web-only">In the browser, Pylon can only reach <b>Bluetooth LE</b> adapters (OBDLink CX, Vgate iCar Pro BLE and 2S, Veepeak BLE, vLinker BLE). The Android app also supports classic Bluetooth adapters such as the OBDLink MX+.</p>
+  <div class="list" style="margin-top:10px">
+    <div class="item"><span id="obdInfo">Not connected.</span><button class="btn small" id="btnObd2">Connect</button></div>
   </div>
-  <div class="card">
-    <h3>Demo mode</h3>
-    <div class="hint" style="margin-bottom:10px">Plays a simulated RaceBox and OBD adapter driving an autocross course, so you can try everything without the hardware. It switches the event to "Demo Event" and arms itself before each run.</div>
-    <button class="small" id="btnDemo">Start demo</button>
+
+  <h2>Try it</h2>
+  <div class="list">
+    <div class="item"><span>Demo mode<small>A simulated RaceBox and OBD adapter drive a course. It switches to "Demo Event" and arms itself before each run.</small></span><button class="btn small" id="btnDemo">Start demo</button></div>
   </div>
-  <div class="card">
-    <h3>Data</h3>
-    <div class="row"><button class="small danger" id="btnWipe">Delete ALL runs</button><button class="small native-only" id="btnForget">Forget saved devices</button></div>
+
+  <h2>Data</h2>
+  <div class="list">
+    <div class="item native-only"><span>Saved devices<small>Pick a different RaceBox or OBD adapter next time.</small></span><button class="btn small" id="btnForget">Forget</button></div>
+    <div class="item"><span>All runs<small>Deletes every run on this phone.</small></span><button class="btn small danger" id="btnWipe">Delete all</button></div>
   </div>
-  <div class="card hint native-only">
-    <b style="color:var(--text)">Connecting:</b> turn on Bluetooth and allow Pylon's Bluetooth and location permissions when asked. Tap <i>Connect RaceBox</i> once and pick your RaceBox; after that Pylon remembers it and reconnects automatically when you open the app. The screen stays on while connected; keep Pylon open on screen during runs. <span id="appVer"></span>
-  </div>
-  <div class="card hint web-only">
-    <b style="color:var(--text)">Connecting:</b> use Chrome on Android with Bluetooth and Location turned on. Tap <i>Connect RaceBox</i> and pick the device starting with "RaceBox". The screen is kept awake while connected. If the link drops, Pylon keeps trying to reconnect. On iPhone, Safari can't use Bluetooth; open this page in the Bluefy browser instead.
-  </div>
+
+  <h2>About</h2>
+  <p class="prose native-only">Turn on Bluetooth and allow Pylon's permissions when asked. After you pick your RaceBox once, Pylon reconnects whenever it opens. The screen stays on while connected; keep Pylon on screen during runs. <span id="appVer"></span></p>
+  <p class="prose web-only">Use Chrome on Android with Bluetooth on. Safari on iPhone can't use Bluetooth; the Bluefy browser can.</p>
+  <p class="prose">Pylon keeps all runs on this phone and sends nothing anywhere. <a href="https://github.com/Ridrith/pylon/blob/main/PRIVACY.md" style="color:var(--ink)">Privacy policy</a></p>
 </section>
 </main>
 
 <nav id="tabs">
-  <button data-v="live" class="active">LIVE</button>
-  <button data-v="runs">RUNS</button>
-  <button data-v="analyze">ANALYZE</button>
-  <button data-v="setup">SETUP</button>
+  <button data-v="live" class="active"><span class="ti"><svg><use href="#i-live"/></svg></span>Live</button>
+  <button data-v="runs"><span class="ti"><svg><use href="#i-runs"/></svg></span>Runs</button>
+  <button data-v="analyze"><span class="ti"><svg><use href="#i-analyze"/></svg></span>Analyze</button>
+  <button data-v="setup"><span class="ti"><svg><use href="#i-setup"/></svg></span>Settings</button>
 </nav>
-<div id="toast"></div>
+<div id="toast" role="status"></div>
 <div id="modal" hidden><div class="sheet" id="modalSheet"></div></div>
-
 <script>
 'use strict';
 /* =====================================================================
@@ -313,6 +431,20 @@ const NATIVE = !!(window.NB && NB.native);
 if(NATIVE) document.body.classList.add('native');
 function modal(html){ $('modalSheet').innerHTML = html; $('modal').hidden = false; }
 function closeModal(){ $('modal').hidden = true; $('modalSheet').innerHTML = ''; }
+const PAL = {};
+function applyTheme(){
+  const dark = S.theme === 'night' || (S.theme !== 'day' && !(window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches));
+  document.documentElement.dataset.theme = dark ? 'night' : 'day';
+  const cs = getComputedStyle(document.documentElement);
+  for(const k of ['bg','surface','surface2','line','ink','muted','faint','cone','go','stop','best','chalk','ring','trace','ref']) PAL[k] = cs.getPropertyValue('--' + k).trim();
+  if(NATIVE && NB.SystemBars) NB.SystemBars.setStyle({ style:dark ? 'DARK' : 'LIGHT' }).catch(() => {});
+  dirty = true; if(typeof curView !== 'undefined' && curView === 'analyze') drawAnalyze();
+}
+if(window.matchMedia) matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => applyTheme());
+function haptic(kind){ if(!NATIVE || !NB.Haptics) return;
+  (kind === 'done' ? NB.Haptics.notification({ type:'SUCCESS' }) : NB.Haptics.impact({ style:kind === 'heavy' ? 'HEAVY' : 'MEDIUM' })).catch(() => {}); }
+function alpha(hex, a){ const h = hex.replace('#', ''); const n = parseInt(h.length === 3 ? h.replace(/./g, c => c + c) : h, 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; }
+const FONT = (w, px, cond) => `${w} ${cond ? 'condensed ' : ''}${px}px Archivo, system-ui, sans-serif`;
 $('modal').addEventListener('click', e => { if(e.target.id === 'modal') { closeModal(); if(window._modalCancel) window._modalCancel(); } });
 const NUS     = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
 const NUS_TX  = '6e400003-b5a3-f393-e0a9-e50e24dcca9e'; // device -> phone (notify)
@@ -320,7 +452,7 @@ const G = 9.80665, EARTH = 6371000, DEG = Math.PI / 180;
 
 /* ---------------- settings & courses ---------------- */
 const DEF = { event:'Practice', mode:'auto', rearm:'0', units:'mph', voice:'1', startSpd:3, stopSpd:5, lineW:15,
-  sectors:4, shiftRpm:6500, longAxis:'+x', latAxis:'+y', zeroLong:0, zeroLat:0, preRoll:5, postRoll:3, minRun:4 };
+  sectors:4, shiftRpm:6500, coneSec:2, theme:'auto', longAxis:'+x', latAxis:'+y', zeroLong:0, zeroLat:0, preRoll:5, postRoll:3, minRun:4 };
 function load(k, d){ try{ const v = localStorage.getItem(k); return v ? Object.assign(structuredClone(d), JSON.parse(v)) : structuredClone(d); }catch(e){ return structuredClone(d); } }
 function store(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
 const S = load('pylon.settings', DEF);
@@ -352,7 +484,7 @@ const DB = {
   del(id){ if(!this.db){ this.mem.delete(id); return Promise.resolve(); }
     return new Promise(res => { const q = this.tx('readwrite').delete(id); q.onsuccess = q.onerror = () => res(); }); },
 };
-const PERSIST = ['id','created','event','mode','name','utc0','startT','finishT','origStartT','origFinishT','origApprox','approx','trig','ch'];
+const PERSIST = ['id','created','event','mode','name','cones','dnf','utc0','startT','finishT','origStartT','origFinishT','origApprox','approx','trig','ch'];
 function persistable(r){ const o = {}; for(const k of PERSIST) o[k] = r[k]; return o; }
 let RUNS = [];
 
@@ -542,8 +674,11 @@ function smoothNaN(a, w){ const n = a.length, o = new Float64Array(n).fill(NaN),
 function smooth(a, w){ const n = a.length, o = new Float64Array(n), h = w >> 1;
   for(let i = 0; i < n; i++){ let s = 0, c = 0; for(let j = Math.max(0, i - h); j <= Math.min(n - 1, i + h); j++){ s += a[j]; c++; } o[i] = s / c; } return o; }
 const eventRuns = ev => RUNS.filter(r => r.event === ev);
-function bestOf(ev, exceptId){ let b = null; for(const r of eventRuns(ev)) if(r.time != null && !r.approx && r.id !== exceptId && (!b || r.time < b.time)) b = r;
-  if(!b) for(const r of eventRuns(ev)) if(r.time != null && r.id !== exceptId && (!b || r.time < b.time)) b = r; return b; }
+// scored time: raw + cone penalties; DNF has no time
+const adjT = r => r.dnf || r.time == null ? null : r.time + (r.cones || 0) * (+S.coneSec || 0);
+function bestOf(ev, exceptId){ let b = null;
+  for(const r of eventRuns(ev)) if(adjT(r) != null && !r.approx && r.id !== exceptId && (!b || adjT(r) < adjT(b))) b = r;
+  if(!b) for(const r of eventRuns(ev)) if(adjT(r) != null && r.id !== exceptId && (!b || adjT(r) < adjT(b))) b = r; return b; }
 
 /* =====================================================================
    Timing state machine
@@ -551,7 +686,7 @@ function bestOf(ev, exceptId){ let b = null; for(const r of eventRuns(ev)) if(r.
 const Timing = {
   state:'idle', run:null, closing:[], pre:[], prev:null, stopSince:null, ref:null, refTr:null, proj:null,
   liveDelta:null, lastResult:null,
-  arm(){ if(this.state === 'running') return this.stop(); this.state = this.state === 'armed' ? 'idle' : 'armed'; this.lastResult = null; dirty = true; },
+  arm(){ if(this.state === 'running') return this.stop(); this.state = this.state === 'armed' ? 'idle' : 'armed'; this.lastResult = null; haptic(); dirty = true; },
   stop(){ if(this.state === 'running'){ const s = this.prev; this.finish(s ? s.t : 0, true, true); } this.state = 'idle'; dirty = true; },
   onSample(s){
     this.pre.push(s); while(this.pre.length && s.t - this.pre[0].t > S.preRoll) this.pre.shift();
@@ -589,7 +724,7 @@ const Timing = {
   begin(st, how){
     const r = { id:'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), created:Date.now(), event:S.event, mode:S.mode,
       samples:this.pre.slice(), startT:st, trig:how };
-    this.run = r; this.state = 'running'; this.stopSince = null; this.liveDelta = null; this.lastResult = null;
+    this.run = r; this.state = 'running'; this.stopSince = null; this.liveDelta = null; this.lastResult = null; haptic('heavy');
     this.ref = bestOf(S.event);
     if(this.ref){ this.refTr = makeTrack(this.ref); this.proj = makeProjector(this.refTr, this.ref.i0); } else { this.refTr = this.proj = null; }
     dirty = true;
@@ -600,7 +735,8 @@ const Timing = {
     this.run = null; this.closing.push(r);
     const best = bestOf(S.event);
     const time = ft - r.startT;
-    this.lastResult = { time, delta:best ? time - best.time : null, approx, isBest:!best || time < best.time };
+    this.lastResult = { time, delta:best ? time - adjT(best) : null, approx, isBest:!best || time < adjT(best) };
+    haptic('done');
     const lr = this.lastResult;
     speak((approx ? 'about ' : '') + time.toFixed(2) + (lr.isBest && best ? ', new best' : lr.delta != null ? (lr.delta >= 0 ? ', plus ' : ', minus ') + Math.abs(lr.delta).toFixed(2) : ''));
     if(S.mode === 'lap' && !approx && course().start){ this.begin(ft, 'line'); }
@@ -665,7 +801,7 @@ const BLE = {
     await this.link();
   },
   async connectNative(pick){
-    try{ await NB.BleClient.initialize(); }catch(e){ toast('Pylon needs Bluetooth permission (and Bluetooth turned on) to reach the RaceBox.', 5000); return; }
+    try{ await NB.BleClient.initialize({ androidNeverForLocation:true }); }catch(e){ toast('Pylon needs Bluetooth permission (and Bluetooth turned on) to reach the RaceBox.', 5000); return; }
     let id = pick ? null : S.raceboxId;
     if(!id){
       try{ const d = await NB.BleClient.requestDevice({ namePrefix:'RaceBox', optionalServices:[NUS] }); id = d.deviceId; S.raceboxId = id; S.raceboxName = d.name || 'RaceBox'; saveS(); }
@@ -704,8 +840,9 @@ const BLE = {
   },
   disconnect(){ this.wanted = false; if(NATIVE){ this.connected = false; if(this.nid) NB.BleClient.disconnect(this.nid).catch(() => {}); } else try{ this.dev.gatt.disconnect(); }catch(e){} setConn('off', 'Not connected'); LIVE.src = null; WakeLock.off(); }
 };
-function setConn(cls, text){ $('sDot').className = 'dot ' + cls; $('sDev').textContent = text;
-  $('btnConnect').textContent = cls === 'on' ? (LIVE.src === 'demo' ? 'Stop demo' : 'Disconnect') : (NATIVE && BLE.wanted ? 'Cancel' : 'Connect RaceBox'); }
+function setConn(cls, text){ $('sDot').className = 'dot ' + cls; $('sDev').textContent = text === 'Not connected' ? 'No RaceBox' : cls === 'on' ? (LIVE.src === 'demo' ? 'Demo' : 'RaceBox') : text;
+  $('btnConnectTxt').textContent = cls === 'on' ? (LIVE.src === 'demo' ? 'Stop demo' : 'Disconnect') : (NATIVE && BLE.wanted ? 'Cancel' : 'Connect RaceBox');
+  $('btnConnect').classList.toggle('linked', cls === 'on'); }
 
 const WakeLock = { lock:null, want:false,
   async on(){ this.want = true; if(NATIVE){ NB.KeepAwake.keepAwake().catch(() => {}); return; } try{ if('wakeLock' in navigator && !this.lock){ this.lock = await navigator.wakeLock.request('screen'); this.lock.addEventListener('release', () => this.lock = null); } }catch(e){} },
@@ -714,10 +851,10 @@ document.addEventListener('visibilitychange', () => { if(document.visibilityStat
 
 /* ---------------- zero-G calibration ---------------- */
 const Zero = { active:false, acc:[],
-  start(){ if(!LIVE.last){ toast('Connect first'); return; } this.active = true; this.acc = []; $('zeroInfo').textContent = 'Hold still…'; },
+  start(){ if(!LIVE.last){ toast('Connect first'); return; } this.active = true; this.acc = []; $('zeroInfo').textContent = 'Hold still for two seconds…'; },
   add(s){ this.acc.push([s.rawLong, s.rawLat]); if(this.acc.length >= 50){ this.active = false;
     S.zeroLong = this.acc.reduce((a, v) => a + v[0], 0) / this.acc.length; S.zeroLat = this.acc.reduce((a, v) => a + v[1], 0) / this.acc.length; saveS();
-    $('zeroInfo').textContent = `Offsets saved: long ${S.zeroLong.toFixed(3)} g, lat ${S.zeroLat.toFixed(3)} g`; } } };
+    $('zeroInfo').textContent = `Saved. Offsets ${S.zeroLong.toFixed(3)} g forward, ${S.zeroLat.toFixed(3)} g sideways.`; } } };
 
 /* =====================================================================
    Demo: a simulated RaceBox emitting real binary packets
@@ -880,7 +1017,7 @@ class BleSerial {
 class NativeBleSerial {
   constructor(id){ this.id = id; this.onData = null; this.reopenable = true; }
   async open(){
-    await NB.BleClient.initialize();
+    await NB.BleClient.initialize({ androidNeverForLocation:true });
     await NB.BleClient.connect(this.id, () => OBD.onLinkDrop(this), { timeout:10000 });
     const svcs = await NB.BleClient.getServices(this.id), known = OBD_SERVICES.map(u => u.toLowerCase());
     svcs.sort((a, b) => (known.indexOf(a.uuid.toLowerCase()) + 1 || 99) - (known.indexOf(b.uuid.toLowerCase()) + 1 || 99));
@@ -945,15 +1082,15 @@ const OBD = {
     if(!dev){
       const type = await new Promise(res => {
         window._modalCancel = () => res(null);
-        modal(`<h3>Connect OBD adapter</h3><div class="hint">Which kind of adapter do you have?</div>
-          <button data-t="ble">Bluetooth LE<small>OBDLink CX, Vgate iCar Pro BLE / 2S, Veepeak BLE, vLinker BLE</small></button>
-          <button data-t="spp">Classic Bluetooth<small>OBDLink MX+ / LX, most ELM327 clones. Pair it in Android settings first.</small></button>
-          <button data-t="">Cancel</button>`);
+        modal(`<h3>Connect an OBD adapter</h3><p class="sub">Which kind of adapter do you have?</p>
+          <button class="opt" data-t="ble">Bluetooth LE<small>OBDLink CX, Vgate iCar Pro BLE / 2S, Veepeak BLE, vLinker BLE</small></button>
+          <button class="opt" data-t="spp">Classic Bluetooth<small>OBDLink MX+ / LX, most ELM327 clones. Pair it in Android settings first.</small></button>
+          <button class="opt" data-t="" style="text-align:center">Cancel</button>`);
         $('modalSheet').querySelectorAll('button').forEach(b => b.onclick = () => { closeModal(); res(b.dataset.t || null); });
       });
       if(!type) return;
       if(type === 'ble'){
-        try{ await NB.BleClient.initialize(); const d = await NB.BleClient.requestDevice({ optionalServices:OBD_SERVICES }); dev = { type, id:d.deviceId, name:d.name || 'OBD adapter' }; }
+        try{ await NB.BleClient.initialize({ androidNeverForLocation:true }); const d = await NB.BleClient.requestDevice({ optionalServices:OBD_SERVICES }); dev = { type, id:d.deviceId, name:d.name || 'OBD adapter' }; }
         catch(e){ if(!/cancel/i.test(String(e && e.message))) toast('Bluetooth: ' + (e && e.message), 4000); return; }
       } else {
         dev = await this.pickClassic(); if(!dev) return;
@@ -969,14 +1106,14 @@ const OBD = {
     try{ const en = await BS.isEnabled(); if(!en.enabled) await BS.enable(); }catch(e){ toast('Turn Bluetooth on and allow the permission.', 4000); return null; }
     return new Promise(async res => {
       window._modalCancel = () => res(null);
-      modal('<h3>Classic Bluetooth adapters</h3><div class="hint">Searching for nearby adapters… (about 5 seconds)</div>');
+      modal('<h3>Looking for adapters</h3><p class="sub">Searching for nearby classic Bluetooth adapters. This takes about 5 seconds.</p>');
       let devices = [];
       try{ devices = (await BS.scan()).devices || []; }catch(e){ closeModal(); toast('Scan failed: ' + (e && e.message), 4000); res(null); return; }
       if($('modal').hidden) return; // cancelled
       const seen = new Set(); devices = devices.filter(d => d.address && !seen.has(d.address) && seen.add(d.address));
       devices.sort((a, b) => /obd|elm|vlink|veepeak|obdlink|vgate|v-link|konnwei|kiwi/i.test(b.name || '') - /obd|elm|vlink|veepeak|obdlink|vgate|v-link|konnwei|kiwi/i.test(a.name || ''));
-      modal(`<h3>Choose your adapter</h3><div class="hint">${devices.length ? 'Tap your OBD adapter. If it is not listed, make sure it is plugged in with the ignition on.' : 'Nothing found. Make sure the adapter is plugged in with the ignition on, then try again.'}</div>` +
-        devices.map((d, i) => `<button data-i="${i}">${esc(d.name || 'Unnamed device')}<small>${esc(d.address)}</small></button>`).join('') + '<button data-i="-1">Cancel</button>');
+      modal(`<h3>Choose your adapter</h3><p class="sub">${devices.length ? 'Tap your OBD adapter. If it is not listed, make sure it is plugged in with the ignition on.' : 'Nothing found. Make sure the adapter is plugged in with the ignition on, then try again.'}</p>` +
+        devices.map((d, i) => `<button class="opt" data-i="${i}">${esc(d.name || 'Unnamed device')}<small>${esc(d.address)}</small></button>`).join('') + '<button class="opt" data-i="-1" style="text-align:center">Cancel</button>');
       $('modalSheet').querySelectorAll('button').forEach(b => b.onclick = () => { closeModal(); const d = devices[+b.dataset.i]; res(d ? { type:'spp', id:d.address, name:d.name || d.address } : null); });
     });
   },
@@ -1000,12 +1137,13 @@ const OBD = {
     link.onData = t => this.onRx(t);
     this.run();
   },
-  stop(){ this.running = false; if(this.link) this.link.close(); this.link = null; this.vals = {}; this.setState('off', 'Not connected'); if(NATIVE) $('btnObd').textContent = 'Connect OBD'; },
+  stop(){ this.running = false; if(this.link) this.link.close(); this.link = null; this.vals = {}; this.setState('off', 'Not connected'); if(NATIVE) $('btnObdTxt').textContent = 'Connect OBD'; },
   setState(st, msg){ this.state = st; this.msg = msg; const dot = $('oDot');
     dot.className = 'dot ' + (st === 'live' ? 'on' : st === 'off' ? 'off' : 'warn');
     $('sObd').textContent = st === 'live' ? this.hz + ' Hz' : st === 'off' ? 'off' : '…';
-    $('btnObd').textContent = st === 'off' ? (NATIVE && this.wanted ? 'OBD …' : 'Connect OBD') : st === 'live' ? 'OBD ✓' : 'OBD …'; $('btnObd2').textContent = st === 'off' ? 'Connect OBD adapter' : 'Disconnect OBD';
-    $('obdInfo').innerHTML = esc(this.name ? this.name + ': ' : '') + esc(msg || '') + (this.supported ? '<br>Reading: ' + OBD_KEYS.filter(k => k !== 'vss' && this.has(k)).map(k => ({ rpm:'RPM', thr:'throttle', load:'engine load', map:'boost/MAP', maf:'airflow', clt:'coolant', iat:'intake temp', oil:'oil temp' })[k]).join(', ') : '') + (this.proto ? '<br>Protocol: ' + esc(this.proto) : '');
+    $('btnObdTxt').textContent = st === 'off' ? (NATIVE && this.wanted ? 'Connecting…' : 'Connect OBD') : st === 'live' ? 'Engine data' : 'Connecting…';
+    $('btnObd').classList.toggle('linked', st === 'live'); $('btnObd2').textContent = st === 'off' && !(NATIVE && this.wanted) ? 'Connect' : 'Disconnect';
+    $('obdInfo').innerHTML = (this.name ? '<b>' + esc(this.name) + '</b> ' : '') + esc(msg || '') + (this.supported ? '<small>Reading ' + OBD_KEYS.filter(k => k !== 'vss' && this.has(k)).map(k => ({ rpm:'RPM', thr:'throttle', load:'engine load', map:'boost', maf:'airflow', clt:'coolant', iat:'intake temp', oil:'oil temp' })[k]).join(', ') + (this.proto ? ' over ' + esc(this.proto.replace(/^AUTO,?\s*/i, '')) : '') + '.</small>' : '');
     dirty = true; },
   has(k){ return !this.supported || this.supported.has(OBD_DEF[k].pid); },
   onRx(t){ this.buf += t; const i = this.buf.indexOf('>'); if(i >= 0 && this.pending){ const p = this.pending; this.pending = null; clearTimeout(p.timer); const r = this.buf.slice(0, i); this.buf = this.buf.slice(i + 1); p.resolve(r); } else if(i >= 0) this.buf = this.buf.slice(i + 1); },
@@ -1109,16 +1247,16 @@ function prep(cv){
 }
 function drawGG(){
   const { ctx, w, h } = prep($('gg')), cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2 - 14, scale = R / 1.5;
-  ctx.strokeStyle = '#2a323c'; ctx.lineWidth = 1; ctx.fillStyle = '#5c6774'; ctx.font = '10px system-ui';
-  for(const g of [0.5, 1, 1.5]){ ctx.beginPath(); ctx.arc(cx, cy, g * scale, 0, 7); ctx.stroke(); ctx.fillText(g + 'g', cx + 3, cy - g * scale + 11); }
+  ctx.strokeStyle = PAL.ring; ctx.lineWidth = 1; ctx.fillStyle = PAL.faint; ctx.font = FONT(500, 11);
+  for(const g of [0.5, 1, 1.5]){ ctx.beginPath(); ctx.arc(cx, cy, g * scale, 0, 7); ctx.stroke(); ctx.fillText(g + 'g', cx + 4, cy - g * scale + 12); }
   ctx.beginPath(); ctx.moveTo(cx - R, cy); ctx.lineTo(cx + R, cy); ctx.moveTo(cx, cy - R); ctx.lineTo(cx, cy + R); ctx.stroke();
-  ctx.fillText('ACCEL', cx - 14, 11); ctx.fillText('BRAKE', cx - 15, h - 3);
+  ctx.textAlign = 'center'; ctx.fillText('Accel', cx, 12); ctx.fillText('Brake', cx, h - 4); ctx.textAlign = 'left';
   const pre = Timing.pre; let lat = 0, lon = 0;
-  ctx.strokeStyle = 'rgba(255,176,0,.35)'; ctx.lineWidth = 2; ctx.beginPath();
+  ctx.strokeStyle = alpha(PAL.trace, .4); ctx.lineWidth = 2; ctx.beginPath();
   pre.forEach((s, i) => { lat += (s.tg - lat) * 0.3; lon += (s.lg - lon) * 0.3; const x = cx + lat * scale, y = cy - lon * scale; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
   ctx.stroke();
-  if(LIVE.peak > 0){ ctx.strokeStyle = 'rgba(181,108,255,.6)'; ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.arc(cx, cy, Math.min(R, LIVE.peak * scale), 0, 7); ctx.stroke(); ctx.setLineDash([]); }
-  ctx.fillStyle = '#ffb000'; ctx.beginPath(); ctx.arc(cx + Math.max(-1.6, Math.min(1.6, LIVE.latF)) * scale, cy - Math.max(-1.6, Math.min(1.6, LIVE.longF)) * scale, 7, 0, 7); ctx.fill();
+  if(LIVE.peak > 0){ ctx.strokeStyle = alpha(PAL.best, .7); ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.arc(cx, cy, Math.min(R, LIVE.peak * scale), 0, 7); ctx.stroke(); ctx.setLineDash([]); }
+  ctx.fillStyle = PAL.chalk; ctx.beginPath(); ctx.arc(cx + Math.max(-1.6, Math.min(1.6, LIVE.latF)) * scale, cy - Math.max(-1.6, Math.min(1.6, LIVE.longF)) * scale, 7, 0, 7); ctx.fill();
 }
 function fitBounds(pts, w, h, pad){
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -1136,7 +1274,7 @@ function drawLine(ctx, P, Lr, color){
 let liveMapCache = { refId:null, pts:null };
 function drawLiveMap(){
   const { ctx, w, h } = prep($('livemap'));
-  const last = LIVE.last; if(!last){ ctx.fillStyle = '#5c6774'; ctx.font = '12px system-ui'; ctx.fillText('No position yet', 10, 20); return; }
+  const last = LIVE.last; if(!last){ ctx.fillStyle = PAL.faint; ctx.font = FONT(500, 13); ctx.textAlign = 'center'; ctx.fillText('No position yet', w / 2, h / 2); ctx.textAlign = 'left'; return; }
   const ref = Timing.state === 'running' ? Timing.ref : bestOf(S.event);
   const o = ref ? { lat:ref.ch.lat[0], lon:ref.ch.lon[0] } : { lat:last.lat, lon:last.lon };
   const mx = EARTH * DEG * Math.cos(o.lat * DEG), my = EARTH * DEG, L = (lat, lon) => [(lon - o.lon) * mx, (lat - o.lat) * my];
@@ -1146,10 +1284,11 @@ function drawLiveMap(){
   const f = fitBounds(refPts.length ? refPts : trace.concat([L(last.lat, last.lon)]), w, h, 14);
   const P = { o, mx, my, f };
   const stroke = (pts, c, wd) => { ctx.strokeStyle = c; ctx.lineWidth = wd; ctx.beginPath(); pts.forEach((p, i) => { const q = f(...p); i ? ctx.lineTo(...q) : ctx.moveTo(...q); }); ctx.stroke(); };
-  if(refPts.length) stroke(refPts, '#3a4552', 4);
-  stroke(trace, '#ffb000', 2.5);
-  const cs = course(); drawLine(ctx, P, cs.start, '#2fd27a'); drawLine(ctx, P, cs.finish, '#ff4d4d');
-  const q = f(...L(last.lat, last.lon)); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(q[0], q[1], 5, 0, 7); ctx.fill();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if(refPts.length) stroke(refPts, PAL.ref, 5);
+  stroke(trace, PAL.trace, 2.5);
+  const cs = course(); drawLine(ctx, P, cs.start, PAL.go); drawLine(ctx, P, cs.finish, PAL.stop);
+  const q = f(...L(last.lat, last.lon)); ctx.fillStyle = PAL.chalk; ctx.beginPath(); ctx.arc(q[0], q[1], 5, 0, 7); ctx.fill();
 }
 function niceTicks(lo, hi, n){ const span = hi - lo || 1, step0 = span / n, mag = Math.pow(10, Math.floor(Math.log10(step0))), err = step0 / mag;
   const step = (err >= 7.5 ? 10 : err >= 3.5 ? 5 : err >= 1.5 ? 2 : 1) * mag; const out = []; for(let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(10)); return out; }
@@ -1162,18 +1301,18 @@ function chart(cv, o){
   if(o.sym){ const m = Math.max(Math.abs(y0), Math.abs(y1), 0.05); y0 = -m; y1 = m; }
   const pad = (y1 - y0) * 0.08 || 0.5; y0 -= pad; y1 += pad;
   const X = x => padL + (x - o.x0) / ((o.x1 - o.x0) || 1) * (w - padL - padR), Y = y => padT + (y1 - y) / (y1 - y0) * (h - padT - padB);
-  ctx.font = '10px system-ui'; ctx.fillStyle = '#6b7684'; ctx.strokeStyle = '#232a33'; ctx.lineWidth = 1;
+  ctx.font = FONT(500, 11); ctx.fillStyle = PAL.faint; ctx.strokeStyle = PAL.line; ctx.lineWidth = 1;
   for(const v of niceTicks(y0, y1, 3)){ const yy = Y(v); ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(w - padR, yy); ctx.stroke(); ctx.fillText(o.fmt ? o.fmt(v) : String(v), 2, yy + 3); }
-  if(o.zero){ ctx.strokeStyle = '#47515d'; ctx.beginPath(); ctx.moveTo(padL, Y(0)); ctx.lineTo(w - padR, Y(0)); ctx.stroke(); }
+  if(o.zero){ ctx.strokeStyle = PAL.faint; ctx.beginPath(); ctx.moveTo(padL, Y(0)); ctx.lineTo(w - padR, Y(0)); ctx.stroke(); }
   for(const s of o.series){
-    ctx.strokeStyle = s.color; ctx.lineWidth = s.width || 1.6; ctx.beginPath(); let pen = false;
+    ctx.strokeStyle = s.color; ctx.lineWidth = s.width || 1.8; ctx.lineJoin = 'round'; ctx.beginPath(); let pen = false;
     for(let i = 0; i < s.x.length; i++){ const x = s.x[i], y = s.y[i]; if(!isFinite(x) || !isFinite(y) || x < o.x0 || x > o.x1){ pen = false; continue; }
       pen ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y)); pen = true; }
     ctx.stroke();
   }
-  ctx.fillStyle = '#c3cbd5'; ctx.font = '600 11px system-ui'; ctx.fillText(o.label, padL, 12);
-  if(o.cursor != null && isFinite(o.cursor)){ ctx.strokeStyle = '#ffffffaa'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(X(o.cursor), padT - 4); ctx.lineTo(X(o.cursor), h - padB); ctx.stroke(); }
-  ctx.fillStyle = '#6b7684'; ctx.font = '10px system-ui'; ctx.fillText(Math.round(o.x1 * distK()) + ' ' + distU(), w - 50, h - 3);
+  ctx.fillStyle = PAL.ink; ctx.font = FONT(600, 13); ctx.fillText(o.label, padL, 13);
+  if(o.cursor != null && isFinite(o.cursor)){ ctx.strokeStyle = alpha(PAL.ink, .55); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(X(o.cursor), padT - 4); ctx.lineTo(X(o.cursor), h - padB); ctx.stroke(); }
+  ctx.fillStyle = PAL.faint; ctx.font = FONT(500, 11); ctx.textAlign = 'right'; ctx.fillText(Math.round(o.x1 * distK()) + ' ' + distU(), w - padR, h - 3); ctx.textAlign = 'left';
   cv._x = { padL, padR, w, x0:o.x0, x1:o.x1 };
 }
 
@@ -1192,30 +1331,32 @@ function show(v){
 function renderLive(){
   const s = LIVE.last, st = Timing.state, cs = course(), b = $('banner');
   $('sEvent').textContent = S.event;
-  $('sHz').textContent = LIVE.hz;
-  $('sFix').textContent = s ? (s.fixOk ? (s.fix === 3 ? '3D' : '2D') + ' · ' + s.sats + ' sats · ±' + s.hacc.toFixed(1) + 'm' : 'no fix · ' + s.sats + ' sats') : '—';
+  $('sHz').textContent = LIVE.hz; $('sHzWrap').hidden = !LIVE.src || LIVE.hz >= 15; // only worth showing when the link is struggling
+  $('sFix').textContent = s ? (s.fixOk ? s.sats + ' sats' : 'No fix') : 'No GPS'; $('sAcc').textContent = s && s.fixOk ? '±' + s.hacc.toFixed(1) + ' m' : s ? s.sats + ' sats' : '';
+  const nRuns = eventRuns(S.event).length;
+  $('ctxRun').textContent = st === 'running' || st === 'armed' ? 'Run ' + (nRuns + Timing.closing.length + 1) : nRuns ? nRuns + (nRuns === 1 ? ' run' : ' runs') : 'No runs yet';
   $('sBat').textContent = LIVE.batt != null && LIVE.src ? LIVE.batt + '%' + (LIVE.charging ? '⚡' : '') : '—';
   $('spdUnit').textContent = S.units === 'mph' ? 'mph' : 'km/h';
   $('speed').textContent = s ? Math.round(s.spd * spdK()) : 0;
   let cls = '', txt;
-  if(!LIVE.src) txt = 'NOT CONNECTED';
-  else if(!s || !s.fixOk) txt = 'WAITING FOR GPS FIX';
-  else if(st === 'armed'){ cls = 'armed'; txt = cs.start ? 'ARMED — CROSS THE START LINE' : 'ARMED — LAUNCH TO START'; }
-  else if(st === 'running'){ cls = 'running'; txt = 'RUNNING' + (S.mode !== 'lap' && !cs.finish ? ' — STOP TO FINISH' : ''); }
-  else if(Timing.lastResult){ cls = 'fin'; txt = Timing.lastResult.isBest ? 'FINISH — NEW BEST' : 'FINISH'; }
-  else txt = 'READY — TAP ARM BEFORE STAGING';
-  b.className = 'banner ' + cls; b.textContent = txt;
+  if(!LIVE.src) txt = 'Connect your RaceBox';
+  else if(!s || !s.fixOk) txt = 'Waiting for GPS';
+  else if(st === 'armed'){ cls = 'armed'; txt = cs.start ? 'Armed: cross the start line' : 'Armed: launch to start'; }
+  else if(st === 'running'){ cls = 'running'; txt = S.mode !== 'lap' && !cs.finish ? 'Running: stop to finish' : 'Running'; }
+  else if(Timing.lastResult){ cls = 'fin' + (Timing.lastResult.isBest ? ' best' : ''); txt = Timing.lastResult.isBest ? 'New best' : 'Finished'; }
+  else txt = 'Ready: tap Arm before you stage';
+  b.className = 'lights col-a ' + cls; $('bannerTxt').textContent = txt;
   const tm = $('timer'), dl = $('delta');
   if(st === 'running' && Timing.run && s){
     tm.textContent = fmtT(Math.max(0, s.t - Timing.run.startT)); tm.className = 'timer';
-    const d = Timing.liveDelta; dl.textContent = d == null ? '—' : fmtD(d); dl.className = 'big ' + (d == null ? '' : d < 0 ? 'gain' : 'loss');
+    const d = Timing.liveDelta; dl.textContent = d == null ? '—' : fmtD(d); dl.className = d == null ? '' : d < 0 ? 'gain' : 'loss'; deltaBar(d);
   } else if(Timing.lastResult){
     const r = Timing.lastResult; tm.textContent = (r.approx ? '~' : '') + fmtT(r.time); tm.className = 'timer' + (r.isBest ? ' best' : '');
-    dl.textContent = r.delta == null ? '—' : fmtD(r.delta); dl.className = 'big ' + (r.delta == null ? '' : r.delta < 0 ? 'gain' : 'loss');
-  } else { tm.textContent = '0.000'; tm.className = 'timer'; dl.textContent = '—'; dl.className = 'big'; }
-  const ab = $('btnArm'); ab.className = st === 'running' ? 'running' : st === 'armed' ? 'armed' : 'primary';
-  ab.textContent = st === 'running' ? 'STOP' : st === 'armed' ? 'DISARM' : 'ARM';
-  $('latg').textContent = Math.abs(LIVE.latF).toFixed(2); $('longg').textContent = LIVE.longF.toFixed(2); $('peakg').textContent = LIVE.peak.toFixed(2);
+    dl.textContent = r.delta == null ? '—' : fmtD(r.delta); dl.className = r.delta == null ? '' : r.delta < 0 ? 'gain' : 'loss'; deltaBar(r.delta);
+  } else { tm.textContent = '0.000'; tm.className = 'timer'; dl.textContent = '—'; dl.className = ''; deltaBar(null); }
+  const ab = $('btnArm'); ab.className = 'btn arm' + (st === 'running' ? ' running' : st === 'armed' ? ' armed' : '');
+  ab.textContent = st === 'running' ? 'Stop' : st === 'armed' ? 'Disarm' : 'Arm';
+  $('latg').textContent = Math.abs(LIVE.latF).toFixed(2); $('longg').textContent = (Math.abs(LIVE.longF) < 0.005 ? 0 : LIVE.longF).toFixed(2); $('peakg').textContent = LIVE.peak.toFixed(2);
   const o = OBD.snapshot(), ol = $('obdLive');
   ol.hidden = !OBD.state || OBD.state === 'off';
   if(!ol.hidden){
@@ -1231,6 +1372,8 @@ function renderLive(){
   }
   drawGG(); drawLiveMap();
 }
+function deltaBar(d){ const w = d == null || !isFinite(d) ? 0 : Math.min(1, Math.abs(d) / 1.0) * 50;
+  $('dbarNeg').style.width = (d != null && d < 0 ? w : 0) + '%'; $('dbarPos').style.width = (d != null && d >= 0 ? w : 0) + '%'; }
 function fmtTemp(c){ return S.units === 'mph' ? Math.round(c * 9 / 5 + 32) + '°F' : Math.round(c) + '°C'; }
 $('btnArm').onclick = () => { if(!LIVE.src){ toast('Connect the RaceBox first'); return; } Timing.arm(); };
 $('btnConnect').onclick = () => { if(LIVE.src === 'demo'){ Demo.stop(); return; } BLE.connect(); };
@@ -1242,17 +1385,39 @@ function renderRuns(){
   sel.innerHTML = evs.map(e => `<option ${e === cur ? 'selected' : ''}>${esc(e)}</option>`).join('');
   const list = eventRuns(cur).sort((a, b) => a.created - b.created), best = bestOf(cur);
   $('eventList').innerHTML = evs.map(e => `<option value="${esc(e)}">`).join('');
-  if(!list.length){ $('runList').innerHTML = '<div class="empty">No runs in this event yet.</div>'; return; }
+  if(!list.length){
+    $('runSummary').innerHTML = '';
+    $('runList').innerHTML = `<div class="empty"><svg class="cone-ic"><use href="#i-cone"/></svg><br>No runs in ${esc(cur)} yet.<br>Arm on the Live screen before you stage, and each run lands here.<br><button class="btn" onclick="show('live')">Go to Live</button></div>`;
+    return;
+  }
+  const clean = list.filter(r => adjT(r) != null && !(r.cones > 0)).length;
+  $('runSummary').innerHTML = `<div class="best">Best<b>${best ? (best.approx ? '~' : '') + fmtT(adjT(best)) : '—'}</b></div><div>Runs<b>${list.length}</b></div><div>Clean<b>${clean}</b></div>`;
+  const su = S.units === 'mph' ? 'mph' : 'km/h';
   $('runList').innerHTML = list.map((r, i) => {
-    const isB = best && r.id === best.id, d = best && r.time != null && !isB ? r.time - best.time : null;
+    const isB = best && r.id === best.id, t = adjT(r), d = best && t != null && !isB ? t - adjT(best) : null;
     const when = new Date(r.created).toLocaleTimeString([], { hour:'numeric', minute:'2-digit' });
-    return `<div class="runrow" data-id="${r.id}"><span class="n">#${i + 1}</span>
-      <span class="t ${isB ? 'best' : ''}">${r.approx ? '~' : ''}${fmtT(r.time)}</span>
-      <span class="d ${d == null ? '' : 'loss'}">${isB ? 'BEST' : d == null ? '' : fmtD(d)}</span>
-      <span class="m">${when}<br>${Math.round(r.stats.vmax * spdK())} ${S.units === 'mph' ? 'mph' : 'km/h'} · ${r.stats.latMax.toFixed(2)}g${r.name ? '<br>' + esc(r.name.slice(0, 30)) : ''}</span></div>`;
+    const pen = r.cones ? `${fmtT(r.time)} raw, ${r.cones} ${r.cones === 1 ? 'cone' : 'cones'}` : r.dnf ? 'Did not finish' : when;
+    return `<div class="slip${isB ? ' is-best' : ''}${r.dnf ? ' is-dnf' : ''}" data-id="${r.id}">
+      <span class="n">${i + 1}</span>
+      <span class="t" data-open>${r.approx ? '~' : ''}${fmtT(r.dnf ? r.time : t)}</span>
+      <span class="d ${d == null ? (isB ? 'best' : '') : 'loss'}" data-open>${isB ? 'Best' : r.dnf ? 'DNF' : d == null ? '' : fmtD(d)}</span>
+      <span class="meta" data-open>${pen}, ${Math.round(r.stats.vmax * spdK())} ${su}${r.name ? ', ' + esc(r.name.slice(0, 28)) : ''}</span>
+      <span class="pen" aria-label="Cones and DNF">
+        <button data-act="cone-" aria-label="Remove a cone"><svg><use href="#i-minus"/></svg></button>
+        <span class="c"><svg class="cone-ic" style="width:16px;height:16px;vertical-align:-2px"><use href="#i-cone"/></svg>${r.cones || 0}</span>
+        <button data-act="cone+" aria-label="Add a cone"><svg><use href="#i-plus"/></svg></button>
+        <button class="dnf${r.dnf ? ' on' : ''}" data-act="dnf">DNF</button>
+      </span></div>`;
   }).reverse().join('');
-  document.querySelectorAll('.runrow').forEach(el => el.onclick = () => { AN.a = el.dataset.id; AN.b = 'auto'; show('analyze'); });
 }
+$('runList').addEventListener('click', e => {
+  const slip = e.target.closest('.slip'); if(!slip) return; const r = RUNS.find(x => x.id === slip.dataset.id); if(!r) return;
+  const act = e.target.closest('[data-act]');
+  if(act){ const a = act.dataset.act;
+    if(a === 'cone+') r.cones = Math.min(20, (r.cones || 0) + 1); else if(a === 'cone-') r.cones = Math.max(0, (r.cones || 0) - 1); else r.dnf = !r.dnf;
+    haptic(); DB.put(r); SecCache.key = null; renderRuns(); return; }
+  if(e.target.closest('[data-open]')){ AN.a = r.id; AN.b = 'auto'; show('analyze'); }
+});
 $('runsEvent').onchange = renderRuns;
 function esc(s){ return String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]); }
 
@@ -1264,12 +1429,12 @@ function renderAnalyze(){
   $('anEmpty').hidden = true; $('anBody').hidden = false;
   let A = RUNS.find(r => r.id === AN.a) || RUNS[RUNS.length - 1]; AN.a = A.id;
   const evRuns = eventRuns(A.event).sort((a, b) => a.created - b.created);
-  const label = r => `#${evRuns.indexOf(r) + 1}  ${r.approx ? '~' : ''}${fmtT(r.time)}`;
-  $('anA').innerHTML = RUNS.slice().sort((a, b) => b.created - a.created).map(r => `<option value="${r.id}" ${r.id === A.id ? 'selected' : ''}>#${eventRuns(r.event).sort((a, b) => a.created - b.created).indexOf(r) + 1} · ${r.approx ? '~' : ''}${fmtT(r.time)} · ${esc(r.event)}</option>`).join('');
+  const label = r => `Run ${evRuns.indexOf(r) + 1}, ${r.approx ? '~' : ''}${fmtT(r.time)}`;
+  $('anA').innerHTML = RUNS.slice().sort((a, b) => b.created - a.created).map(r => `<option value="${r.id}" ${r.id === A.id ? 'selected' : ''}>Run ${eventRuns(r.event).sort((a, b) => a.created - b.created).indexOf(r) + 1}: ${r.approx ? '~' : ''}${fmtT(r.time)} (${esc(r.event)})</option>`).join('');
   let B = null;
   if(AN.b === 'auto'){ B = bestOf(A.event); if(B && B.id === A.id) B = bestOf(A.event, A.id); }
   else if(AN.b !== 'none') B = RUNS.find(r => r.id === AN.b) || null;
-  $('anB').innerHTML = `<option value="auto" ${AN.b === 'auto' ? 'selected' : ''}>Best${B && AN.b === 'auto' ? ' ' + label(B) : ''}</option><option value="none" ${AN.b === 'none' ? 'selected' : ''}>Nothing</option>` +
+  $('anB').innerHTML = `<option value="auto" ${AN.b === 'auto' ? 'selected' : ''}>Best${B && AN.b === 'auto' ? ' (' + label(B).toLowerCase() + ')' : ''}</option><option value="none" ${AN.b === 'none' ? 'selected' : ''}>Nothing</option>` +
     evRuns.filter(r => r.id !== A.id).map(r => `<option value="${r.id}" ${AN.b === r.id ? 'selected' : ''}>${label(r)}</option>`).join('');
   // alignment
   const res = { A, B };
@@ -1287,47 +1452,50 @@ function renderAnalyze(){
   const st = A.stats, k = spdK(), su = S.units === 'mph' ? 'mph' : 'km/h';
   const dB = B && A.time != null && B.time != null ? A.time - B.time : null;
   $('anStats').innerHTML = [
-    ['Time', (A.approx ? '~' : '') + fmtT(A.time)], ['vs compare', dB == null ? '—' : `<span class="${dB < 0 ? 'gain' : 'loss'}">${fmtD(dB, 3)}</span>`],
+    [A.cones ? 'Time with cones' : 'Time', A.dnf ? 'DNF' : (A.approx ? '~' : '') + fmtT(adjT(A))], ['Raw vs compare', dB == null ? '—' : `<span class="${dB < 0 ? 'gain' : 'loss'}">${fmtD(dB, 3)}</span>`],
     ['Top speed', Math.round(st.vmax * k) + ' ' + su], ['Max lateral', st.latMax.toFixed(2) + ' g'], ['Max braking', st.brk.toFixed(2) + ' g'],
     ['Max accel', st.acc.toFixed(2) + ' g'], ['Distance', Math.round(A.L * distK()) + ' ' + distU()],
     [S.units === 'mph' ? '0–30 mph' : '0–50 km/h', st.t30 != null ? st.t30.toFixed(2) + ' s' : '—'],
     st.rpmMax != null ? ['Max RPM', Math.round(st.rpmMax)] : ['Timing', A.approx ? 'approx (no lines)' : A.trig === 'launch' && !course(A.event).start ? 'launch → line' : 'lines']
-  ].map(([l, v]) => `<div><span class="lbl">${l}</span><b>${v}</b></div>`).join('');
+  ].map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('');
   $('anName').value = A.name || '';
   drawAnalyze();
   renderSectors(A.event);
   const cs = course(A.event);
-  $('lineInfo').textContent = `Start line: ${cs.start ? 'set' : 'not set (launch triggers start)'} · Finish line: ${cs.finish ? 'set' : S.mode === 'lap' ? 'uses start line in lap mode' : 'not set (stop ends the run)'}`;
+  $('lineInfo').textContent = `${cs.start ? 'Start line is set.' : 'No start line yet, so launching starts the timer.'} ${cs.finish ? 'Finish line is set.' : S.mode === 'lap' ? 'Lap mode uses the start line as the finish.' : 'No finish line yet, so stopping ends the run.'}`;
 }
-function speedColor(v, vmax){ const f = Math.max(0, Math.min(1, (v - vmax * 0.35) / ((vmax * 0.65) || 1))); const hue = 240 - f * 240; return `hsl(${hue},90%,55%)`; }
+function speedColor(v, vmax){ const f = Math.max(0, Math.min(1, (v - vmax * 0.35) / ((vmax * 0.65) || 1))); const hue = 215 - f * 210;
+  return document.documentElement.dataset.theme === 'day' ? `hsl(${hue},85%,42%)` : `hsl(${hue},90%,58%)`; }
 function drawAnalyze(){
   const res = AN.res; if(!res) return; const { A, B, tr } = res;
   // map
-  const cv = $('amap'), { ctx, w, h } = prep(cv);
-  const ptsA = []; for(let i = 0; i < A.n; i++) ptsA.push(toLocal(tr, A.ch.lat[i], A.ch.lon[i]));
+  const cv = $('amap'), ptsA = []; for(let i = 0; i < A.n; i++) ptsA.push(toLocal(tr, A.ch.lat[i], A.ch.lon[i]));
+  { let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for(let i = A.i0; i <= A.i1; i++){ const [x, y] = ptsA[i]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    const ar = Math.max(0.5, Math.min(1.25, ((y1 - y0) + 30) / ((x1 - x0) + 30))); cv.style.aspectRatio = (1 / ar).toFixed(3); }
+  const { ctx, w, h } = prep(cv);
   const ptsB = B ? Array.from({ length:B.n }, (_, i) => [tr.x[i], tr.y[i]]) : [];
   const f = fitBounds(ptsA.slice(A.i0, A.i1 + 1).concat(ptsB.slice(B ? B.i0 : 0, B ? B.i1 + 1 : 0)), w, h, 16);
   cv._map = { f, ptsA };
-  if(B){ ctx.strokeStyle = '#5ab0ff'; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]); ctx.beginPath();
+  if(B){ ctx.strokeStyle = PAL.ref; ctx.lineWidth = 2; ctx.setLineDash([5, 5]); ctx.beginPath();
     for(let i = B.i0; i <= B.i1; i++){ const q = f(...ptsB[i]); i === B.i0 ? ctx.moveTo(...q) : ctx.lineTo(...q); } ctx.stroke(); ctx.setLineDash([]); }
   const mode = B ? AN.mapMode : 'speed';
   ctx.lineWidth = 4; ctx.lineCap = 'round';
   for(let i = A.i0; i < A.i1; i++){
     let c;
     if(mode === 'speed') c = speedColor(A.ch.spd[i], A.stats.vmax);
-    else { const j0 = Math.max(A.i0, i - 6), j1 = Math.min(A.i1, i + 6), g = res.delta[j1] - res.delta[j0];
-      if(!isFinite(g)) c = '#555'; else { const m = Math.min(1, Math.abs(g) / 0.05); c = g > 0 ? `rgba(255,77,77,${0.25 + 0.75 * m})` : `rgba(47,210,122,${0.25 + 0.75 * m})`; } }
+    else { const j0 = Math.max(A.i0, i - 12), j1 = Math.min(A.i1, i + 12), g = res.delta[j1] - res.delta[j0];
+      if(!isFinite(g)) c = PAL.faint; else { const m = Math.min(1, Math.abs(g) / 0.07); c = alpha(g > 0 ? PAL.stop : PAL.go, 0.25 + 0.75 * m); } }
     const p = f(...ptsA[i]), q = f(...ptsA[i + 1]); ctx.strokeStyle = c; ctx.beginPath(); ctx.moveTo(...p); ctx.lineTo(...q); ctx.stroke();
   }
   const P = { o:tr.o, mx:tr.mx, my:tr.my, f }, cs = course(A.event);
-  drawLine(ctx, P, cs.start, '#2fd27a'); drawLine(ctx, P, cs.finish, '#ff4d4d');
+  drawLine(ctx, P, cs.start, PAL.go); drawLine(ctx, P, cs.finish, PAL.stop);
   // cursor markers
   const ci = AN.cursor, cq = f(...ptsA[ci]);
-  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(cq[0], cq[1], 6, 0, 7); ctx.fill(); ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = PAL.chalk; ctx.beginPath(); ctx.arc(cq[0], cq[1], 7, 0, 7); ctx.fill(); ctx.strokeStyle = PAL.bg; ctx.lineWidth = 2.5; ctx.stroke();
   const cx = res.ax[ci];
-  if(B && isFinite(cx)){ const bi = nearestByD(B, cx); const bq = f(...ptsB[bi]); ctx.fillStyle = '#5ab0ff'; ctx.beginPath(); ctx.arc(bq[0], bq[1], 5, 0, 7); ctx.fill(); }
-  $('mapLegend').innerHTML = mode === 'speed' ? `Colour = speed (blue slow → red fast)${B ? ' · dashed blue = compare run' : ''}` :
-    '<span class="gain">green = gaining time</span> · <span class="loss">red = losing time</span> vs the compare run';
+  if(B && isFinite(cx)){ const bi = nearestByD(B, cx); const bq = f(...ptsB[bi]); ctx.fillStyle = PAL.ref; ctx.beginPath(); ctx.arc(bq[0], bq[1], 5, 0, 7); ctx.fill(); }
+  $('mapLegend').innerHTML = mode === 'speed' ? `Blue is slowest, red is fastest.${B ? ' The dashed line is the compare run.' : ''}` :
+    'Green where this run gained time on the compare run, red where it lost time.';
   document.querySelectorAll('#mapMode button').forEach(b => { b.classList.toggle('on', b.dataset.m === mode); b.disabled = !B && b.dataset.m === 'gain'; });
   // readout
   const k = spdK(), sm = smooth(A.ch.tg, 5), sl = smooth(A.ch.lg, 5);
@@ -1336,17 +1504,17 @@ function drawAnalyze(){
     ['Distance', isFinite(cx) ? Math.round(cx * distK()) + ' ' + distU() : '—'], ['Time', fmtT(A.ch.t[ci] - A.startT)],
     ['Delta', isFinite(res.delta[ci]) ? `<span class="${res.delta[ci] < 0 ? 'gain' : 'loss'}">${fmtD(res.delta[ci])}</span>` : '—'],
     ['Speed', Math.round(A.ch.spd[ci] * k) + (bi != null ? ` <span style="color:var(--blue)">/ ${Math.round(B.ch.spd[bi] * k)}</span>` : '')],
-    ['Lat g', Math.abs(sm[ci]).toFixed(2)], ['Long g', sl[ci].toFixed(2)],
+    ['Lat g', Math.abs(sm[ci]).toFixed(2)], ['Long g', (Math.abs(sl[ci]) < 0.005 ? 0 : sl[ci]).toFixed(2)],
     ...(A.ch.rpm ? [['RPM', A.ch.rpm[ci] != null ? Math.round(A.ch.rpm[ci]) : '—'], ['Throttle', A.ch.thr && A.ch.thr[ci] != null ? Math.round(A.ch.thr[ci]) + '%' : '—'],
       ['Coolant', A.ch.clt && A.ch.clt[ci] != null ? fmtTemp(A.ch.clt[ci]) : '—']] : [])
   ].map(([l, v]) => `<div>${l}<b>${v}</b></div>`).join('');
   // charts
   const x0 = 0, x1 = res.L, cur = res.ax[ci];
   const sliceB = (arr, fn) => B && arr ? { x:Array.from(B.d).slice(B.i0, B.i1 + 1), y:Array.from(arr).slice(B.i0, B.i1 + 1).map(fn || (v => v)) } : null;
-  const ser = (yA, yB, fn) => [sliceB(yB, fn) && Object.assign(sliceB(yB, fn), { color:'#5ab0ff' }), { x:res.ax, y:Array.from(yA).map(fn || (v => v)), color:'#ffb000' }].filter(Boolean);
+  const ser = (yA, yB, fn) => [sliceB(yB, fn) && Object.assign(sliceB(yB, fn), { color:PAL.ref, width:2 }), { x:res.ax, y:Array.from(yA).map(fn || (v => v)), color:PAL.trace, width:2 }].filter(Boolean);
   chart($('cSpeed'), { label:'Speed (' + (S.units === 'mph' ? 'mph' : 'km/h') + ')', x0, x1, cursor:cur, series:ser(A.ch.spd, B && B.ch.spd, v => v * k) });
-  chart($('cDelta'), { label:B ? 'Delta (s) — above zero = slower than compare' : 'Delta (pick a compare run)', x0, x1, cursor:cur, zero:true, fmt:v => v.toFixed(2),
-    series:[{ x:res.ax, y:res.delta, color:'#e9edf2', width:2 }] });
+  chart($('cDelta'), { label:B ? 'Time difference (s), above zero is slower' : 'Time difference (choose a compare run)', x0, x1, cursor:cur, zero:true, fmt:v => v.toFixed(2),
+    series:[{ x:res.ax, y:res.delta, color:PAL.ink, width:2 }] });
   chart($('cLat'), { label:'Lateral g', x0, x1, cursor:cur, zero:true, fmt:v => v.toFixed(1), series:ser(smooth(A.ch.tg, 5), B && smooth(B.ch.tg, 5)) });
   chart($('cLong'), { label:'Longitudinal g (+ accel / − brake)', x0, x1, cursor:cur, zero:true, fmt:v => v.toFixed(1), series:ser(smooth(A.ch.lg, 5), B && smooth(B.ch.lg, 5)) });
   const nn = a => a ? a.map(v => v == null ? NaN : v) : null;
@@ -1377,7 +1545,7 @@ function renderSectors(ev){
   const runs = eventRuns(ev).filter(r => r.time != null).sort((a, b) => a.created - b.created), ref = bestOf(ev), N = Math.max(2, Math.min(10, +S.sectors || 4));
   const key = ev + '|' + N + '|' + runs.map(r => r.id + ':' + r.time).join(',') + '|' + (ref && ref.id) + S.units;
   if(SecCache.key === key){ $('secTable').innerHTML = SecCache.html; return; }
-  if(!ref || runs.length < 1){ $('secTable').innerHTML = '<div class="hint">Needs at least one timed run.</div>'; return; }
+  if(!ref || runs.length < 1){ $('secTable').innerHTML = '<p class="note">Sectors appear once this event has a timed run.</p>'; return; }
   const tr = makeTrack(ref), bounds = Array.from({ length:N - 1 }, (_, k) => ref.L * (k + 1) / N);
   const all = eventRuns(ev).sort((a, b) => a.created - b.created);
   const rows = runs.map(r => {
@@ -1393,8 +1561,8 @@ function renderSectors(ev){
   });
   const best = Array.from({ length:N }, (_, k) => Math.min(...rows.filter(x => x.sec).map(x => x.sec[k])));
   let html = '<table><tr><th>Run</th>' + best.map((_, k) => `<th>S${k + 1}</th>`).join('') + '<th>Total</th></tr>';
-  for(const { r, sec } of rows) html += `<tr><td>#${all.indexOf(r) + 1}</td>` + (sec ? sec.map((v, k) => `<td class="${Math.abs(v - best[k]) < 1e-6 ? 'sb' : ''}">${v.toFixed(2)}</td>`).join('') : `<td colspan="${N}" style="text-align:center;color:var(--dim)">off course</td>`) + `<td>${r.approx ? '~' : ''}${fmtT(r.time)}</td></tr>`;
-  if(best.every(isFinite)) html += '<tr><td><b>Ideal</b></td>' + best.map(v => `<td class="sb">${v.toFixed(2)}</td>`).join('') + `<td class="sb">${fmtT(best.reduce((a, b) => a + b, 0))}</td></tr>`;
+  for(const { r, sec } of rows) html += `<tr><td>#${all.indexOf(r) + 1}</td>` + (sec ? sec.map((v, k) => `<td class="${Math.abs(v - best[k]) < 1e-6 ? 'sb' : ''}">${v.toFixed(2)}</td>`).join('') : `<td colspan="${N}" style="text-align:center;color:var(--muted)">Off course</td>`) + `<td>${r.approx ? '~' : ''}${fmtT(r.time)}</td></tr>`;
+  if(best.every(isFinite)) html += '<tr><td><b>Ideal run</b></td>' + best.map(v => `<td class="sb">${v.toFixed(2)}</td>`).join('') + `<td class="sb">${fmtT(best.reduce((a, b) => a + b, 0))}</td></tr>`;
   html += '</table>';
   SecCache.key = key; SecCache.html = html; $('secTable').innerHTML = html;
 }
@@ -1414,8 +1582,9 @@ $('btnSetFinish').onclick = () => setLine('finish');
 $('btnClearLines').onclick = () => { const A = AN.res && AN.res.A; if(!A) return; delete COURSES[A.event]; saveC(); retimeEvent(A.event); renderAnalyze(); toast('Lines cleared'); };
 let delArm = 0;
 $('btnDel').onclick = async () => { const A = AN.res && AN.res.A; if(!A) return;
-  if(Date.now() - delArm > 3000){ delArm = Date.now(); $('btnDel').textContent = 'Tap again to delete'; setTimeout(() => $('btnDel').textContent = 'Delete run', 3000); return; }
-  await DB.del(A.id); RUNS = RUNS.filter(r => r.id !== A.id); AN.a = null; SecCache.key = null; $('btnDel').textContent = 'Delete run'; renderAnalyze(); renderRuns(); toast('Run deleted'); };
+  const lbl = $('btnDel').querySelector('span');
+  if(Date.now() - delArm > 3000){ delArm = Date.now(); lbl.textContent = 'Tap again to delete'; setTimeout(() => lbl.textContent = 'Delete run', 3000); return; }
+  await DB.del(A.id); RUNS = RUNS.filter(r => r.id !== A.id); AN.a = null; SecCache.key = null; lbl.textContent = 'Delete run'; renderAnalyze(); renderRuns(); toast('Run deleted'); };
 
 /* ---------- exports ---------- */
 function fileBase(r){ return (r.event + '-run' + (eventRuns(r.event).sort((a, b) => a.created - b.created).indexOf(r) + 1)).replace(/[^\w.-]+/g, '_'); }
@@ -1434,22 +1603,42 @@ $('fileRestore').onchange = async e => { const f = e.target.files[0]; if(!f) ret
     Object.assign(COURSES, j.courses || {}); saveC();
     for(const r of j.runs || []) if(!RUNS.find(x => x.id === r.id)){ derive(r); RUNS.push(r); await DB.put(r); added++; }
     renderRuns(); toast(`Imported ${added} runs`); }catch(err){ toast('Import failed: ' + err.message); } e.target.value = ''; };
-$('btnWipe').onclick = async () => { if(Date.now() - delArm > 3000){ delArm = Date.now(); $('btnWipe').textContent = 'Tap again to delete everything'; setTimeout(() => $('btnWipe').textContent = 'Delete ALL runs', 3000); return; }
-  for(const r of RUNS) await DB.del(r.id); RUNS = []; SecCache.key = null; $('btnWipe').textContent = 'Delete ALL runs'; renderRuns(); toast('All runs deleted'); };
+$('btnWipe').onclick = async () => { if(Date.now() - delArm > 3000){ delArm = Date.now(); $('btnWipe').textContent = 'Tap again'; setTimeout(() => $('btnWipe').textContent = 'Delete all', 3000); return; }
+  for(const r of RUNS) await DB.del(r.id); RUNS = []; SecCache.key = null; $('btnWipe').textContent = 'Delete all'; renderRuns(); toast('All runs deleted'); };
 
 /* ---------- setup ---------- */
 function syncSettingsUI(){
   document.querySelectorAll('[data-k]').forEach(el => el.value = S[el.dataset.k]);
   $('setEvent').value = S.event; $('eventList').innerHTML = events().map(e => `<option value="${esc(e)}">`).join('');
-  if(S.zeroLong || S.zeroLat) $('zeroInfo').textContent = `Current offsets: long ${(+S.zeroLong).toFixed(3)} g, lat ${(+S.zeroLat).toFixed(3)} g`;
+  if(S.zeroLong || S.zeroLat) $('zeroInfo').textContent = `Offsets ${(+S.zeroLong).toFixed(3)} g forward, ${(+S.zeroLat).toFixed(3)} g sideways.`;
+  document.querySelectorAll('[data-seg]').forEach(g => g.querySelectorAll('button').forEach(b => b.classList.toggle('on', String(S[g.dataset.seg]) === b.dataset.v)));
 }
 document.querySelectorAll('[data-k]').forEach(el => el.onchange = () => { const k = el.dataset.k; S[k] = el.type === 'number' ? +el.value : el.value; saveS();
-  if(k === 'units'){ RUNS.forEach(derive); SecCache.key = null; } dirty = true; });
+  if(k === 'units'){ RUNS.forEach(derive); SecCache.key = null; } if(k === 'coneSec') SecCache.key = null; dirty = true; });
+document.querySelectorAll('[data-seg]').forEach(g => g.addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return;
+  const k = g.dataset.seg; S[k] = b.dataset.v; saveS(); syncSettingsUI();
+  if(k === 'theme') applyTheme(); if(k === 'units'){ RUNS.forEach(derive); SecCache.key = null; } dirty = true; }));
 $('setEvent').onchange = e => { const v = e.target.value.trim(); if(v){ S.event = v; saveS(); dirty = true; toast('Event: ' + v); } };
 $('btnZero').onclick = () => Zero.start();
 $('btnForget').onclick = () => { if(BLE.wanted) BLE.disconnect(); if(OBD.wanted || OBD.state !== 'off'){ OBD.wanted = false; OBD.stop(); }
   delete S.raceboxId; delete S.raceboxName; delete S.obdDev; saveS(); toast('Saved devices forgotten. Connect again to pick new ones.'); };
 $('btnDemo').onclick = () => Demo.timer ? Demo.stop() : Demo.start();
+
+function welcome(){
+  modal(`<svg class="hero-cone cone-ic"><use href="#i-cone"/></svg>
+    <h3>Welcome to Pylon</h3>
+    <p class="sub">Pylon times your autocross runs from a RaceBox Mini and shows where you gained and lost time.</p>
+    <ol class="steps">
+      <li><span><b>Connect your RaceBox</b><small>Switch it on, then tap Connect RaceBox on the Live screen. Pylon remembers it after that.</small></span></li>
+      <li><span><b>Add engine data if you like</b><small>Plug in a Bluetooth OBD-II adapter and tap Connect OBD for RPM, throttle and temperatures.</small></span></li>
+      <li><span><b>Arm, stage, drive</b><small>Tap Arm before you pull up to the start. The timer starts at launch and stops when you stop, or at timing lines you set after your first run.</small></span></li>
+    </ol>
+    <button class="btn arm" style="width:100%;margin-top:8px" id="wGo">Get started</button>
+    <button class="btn quiet" style="width:100%;margin-top:8px" id="wDemo">Try the demo first</button>`);
+  const done = () => { S.welcomed = true; saveS(); closeModal(); };
+  window._modalCancel = done;
+  $('wGo').onclick = done; $('wDemo').onclick = () => { done(); Demo.start(); show('live'); };
+}
 
 /* ---------- main loop ---------- */
 setInterval(() => { LIVE.hz = LIVE.hzCount; LIVE.hzCount = 0; dirty = true; if(LIVE.src === 'ble' && LIVE.hz === 0 && BLE.dev && BLE.dev.gatt.connected) $('sDot').className = 'dot warn'; }, 1000);
@@ -1458,7 +1647,8 @@ window.addEventListener('resize', () => { dirty = true; if(curView === 'analyze'
 (async () => {
   await DB.open();
   RUNS = (await DB.all()).map(derive).sort((a, b) => a.created - b.created);
-  syncSettingsUI(); renderRuns(); requestAnimationFrame(frame);
+  applyTheme(); syncSettingsUI(); renderRuns(); requestAnimationFrame(frame);
+  if(!S.welcomed) welcome();
   if(NATIVE){
     NB.App.addListener('backButton', () => { if(!$('modal').hidden){ closeModal(); window._modalCancel && window._modalCancel(); } else if(curView !== 'live') show('live'); else NB.App.minimizeApp(); });
     NB.App.getInfo().then(i => { $('appVer').textContent = 'Version ' + i.version + '.'; }).catch(() => {});
